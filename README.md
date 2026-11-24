@@ -1,0 +1,28 @@
+# Proyek UAS: Audit Sensor dan Pemilihan Filter
+
+Program membaca CSV lokal, mengaudit tiap sensor, merekonstruksi waktu kosong per sesi berdasarkan offset median waktu dan uptime, membersihkan salinan sinyal cahaya dengan Hampel, lalu menguji empat jenis filter untuk tiga skenario noise. Data asli tidak diubah.
+
+## Menjalankan
+
+Pasang dependensi jika diperlukan:
+
+```powershell
+python -m pip install numpy pandas matplotlib scipy
+```
+
+Dari folder `Projek UAS`, jalankan:
+
+```powershell
+python main.py
+```
+
+Nama CSV, seed, parameter noise, dan parameter filter dapat diubah dalam `config.json`. Semua keluaran disimpan di folder `hasil`: data audit, log, ringkasan sesi, validitas, hasil semua parameter, filter terbaik, sinyal perbandingan, dan tujuh grafik PNG. Menjalankan ulang akan menimpa file hasil yang namanya sama.
+
+## Catatan interpretasi
+
+- Sesi ditentukan dari perubahan `boot_id` dalam urutan CSV. Rekonstruksi memakai median offset timestamp terhadap uptime pada sesi yang sama, dan kesalahannya diuji terhadap timestamp yang tersedia. Kolom `waktu_diisi` menandai waktu hasil estimasi. `seq_tidak_berurutan` menunjukkan adanya urutan yang perlu diperiksa.
+- Validitas adalah aturan audit, bukan bukti kondisi fisik sensor: pH 1?14 dengan `ph_mv >= 50`, EC dan kekeruhan ADC 0?4094, dan cahaya tersedia dengan ADC 0?4094. Penyebab pembacaan pH tidak dapat dipastikan dari CSV saja.
+- Hampel menggunakan median dan MAD lokal per sesi. Jika MAD nol, titik tidak ditandai sebagai outlier. Sinyal acuan mengganti outlier dengan median dan menginterpolasi nilai cahaya tidak valid, sementara kolom asli tetap tersedia.
+- Noise buatan menggunakan seed tetap. RMSE dihitung terhadap cahaya bersih yang masih memiliki noise sensor; hasil menunjukkan kemampuan mengembalikan acuan tersebut, bukan akurasi terhadap cahaya sebenarnya. Angka 13 pada proposal bukan batas minimum RMSE yang terbukti. Kemenangan filter diukur pada data dan realisasi noise yang sama sehingga bukan uji generalisasi.
+- FFT dibuat per sesi memakai interval median uptime. Interpretasi spektrum dan filter mengasumsikan sampling mendekati seragam; periksa `ringkasan_sesi.csv` dan `seq_tidak_berurutan`. Parameter Butterworth terpilih ditandai pada grafik FFT apabila menjadi filter terbaik skenario.
+- Teknik yang relevan diambil dari materi Praktikum 2?3 (CSV/JSON), 5 (validasi dan pembersihan), dan 6 (moving average, FFT, serta Butterworth). Praktikum citra/video tidak diterapkan karena data proyek berupa sinyal sensor.

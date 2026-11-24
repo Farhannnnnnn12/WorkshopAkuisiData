@@ -1,0 +1,14 @@
+{
+  "file_input": "sensor_readings_gabungan_5000 (2).csv",
+  "folder_hasil": "hasil",
+  "seed": 42,
+  "hampel_window": 21,
+  "hampel_sigma": 3,
+  "noise_gaussian_std": 20,
+  "spike_persen": 5,
+  "spike_besar": 100,
+  "moving_average_windows": [5, 9, 15, 21, 31],
+  "median_windows": [3, 5, 7, 11, 15],
+  "butterworth_cutoffs_hz": [0.02, 0.04, 0.06, 0.1, 0.15, 0.2],
+  "savgol_windows": [11, 21, 31, 41, 51]
+}

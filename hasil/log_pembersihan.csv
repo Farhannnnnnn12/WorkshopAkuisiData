@@ -1,0 +1,8 @@
+langkah,jumlah,alasan
+Waktu kosong/tidak terbaca,95,Tanggal tidak tersedia atau tidak dapat dibaca
+Waktu direkonstruksi,95,Offset waktu terhadap uptime per sesi
+pH tidak valid,4155,"pH di luar 1?14, ph_mv < 50, atau nilai kosong"
+EC tidak valid,1919,ADC jenuh/tidak valid atau EC kosong
+Kekeruhan tidak valid,4967,ADC jenuh/tidak valid atau nilai kosong
+Cahaya tidak valid,0,ADC jenuh/tidak valid atau nilai kosong
+Outlier cahaya,236,Hampel; diganti median hanya pada salinan bersih
