@@ -59,7 +59,7 @@ def jalankan():
             sesi_info.append({"sesi": int(sesi), "jumlah": len(g), "catatan": "Tidak ada acuan waktu"})
             continue
         # Median offset mengurangi dampak pembulatan timestamp hingga satu detik.
-        offset = (valid["waktu_asli"].astype("int64") / 1e6 - valid["uptime_ms"]).median()
+        offset = (valid["waktu_asli"].dt.as_unit("ms").astype("int64") - valid["uptime_ms"]).median()
         pred = pd.to_datetime(offset + g["uptime_ms"], unit="ms", utc=True)
         kosong = g["waktu_asli"].isna() & pred.notna()
         df.loc[g.index[kosong], "waktu_rekonstruksi"] = pred[kosong]
@@ -98,7 +98,7 @@ def jalankan():
                            "jumlah_total": len(df), "persen_valid": 100 * df[s + "_valid"].mean()} for s in SENSOR])
     log = [{"langkah": "Waktu kosong/tidak terbaca", "jumlah": int(df["waktu_asli"].isna().sum()), "alasan": "Tanggal tidak tersedia atau tidak dapat dibaca"},
            {"langkah": "Waktu direkonstruksi", "jumlah": int(df["waktu_diisi"].sum()), "alasan": "Offset waktu terhadap uptime per sesi"},
-           {"langkah": "pH tidak valid", "jumlah": int((~df.ph_valid).sum()), "alasan": "pH di luar 1?14, ph_mv < 50, atau nilai kosong"},
+           {"langkah": "pH tidak valid", "jumlah": int((~df.ph_valid).sum()), "alasan": "pH di luar 1-14, ph_mv < 50, atau nilai kosong"},
            {"langkah": "EC tidak valid", "jumlah": int((~df.ec_valid).sum()), "alasan": "ADC jenuh/tidak valid atau EC kosong"},
            {"langkah": "Kekeruhan tidak valid", "jumlah": int((~df.turbidity_valid).sum()), "alasan": "ADC jenuh/tidak valid atau nilai kosong"},
            {"langkah": "Cahaya tidak valid", "jumlah": int((~df.light_valid).sum()), "alasan": "ADC jenuh/tidak valid atau nilai kosong"},
@@ -179,7 +179,7 @@ def jalankan():
     ax.set(title="Linimasa sesi dan jeda", xlabel="Waktu UTC", ylabel="Sesi")
     ax.grid(alpha=.3); simpan_grafik("01_timeline_sesi.png")
     fig, ax = plt.subplots(figsize=(7, 4)); ax.bar(audit.sensor, audit.persen_valid)
-    ax.set(title="Validitas berdasarkan aturan audit", ylabel="Data valid (%)", ylim=(0, 105)); simpan_grafik("02_validitas_sensor.png")
+    ax.set(title="Validitas berdasarkan aturan audit", xlabel="Sensor", ylabel="Data valid (%)", ylim=(0, 105)); simpan_grafik("02_validitas_sensor.png")
     fig, ax = plt.subplots(figsize=(11, 4))
     ax.plot(df.index, df.light, alpha=.5, label="Mentah"); ax.plot(df.index, df.light_bersih, label="Bersih", linewidth=1)
     ax.set(title="Sinyal cahaya sebelum dan sesudah pembersihan", xlabel="Nomor baris", ylabel="Cahaya (satuan data)"); ax.legend(); ax.grid(alpha=.3); simpan_grafik("03_cahaya_bersih.png")
