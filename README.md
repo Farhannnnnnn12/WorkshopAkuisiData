@@ -7,7 +7,7 @@ Program membaca CSV lokal, mengaudit tiap sensor, merekonstruksi waktu kosong pe
 Pasang dependensi jika diperlukan:
 
 ```powershell
-python -m pip install numpy pandas matplotlib scipy
+python -m pip install -r requirements.txt
 ```
 
 Dari folder `Projek UAS`, jalankan:
@@ -29,6 +29,17 @@ Nama CSV, seed, parameter noise, dan parameter filter dapat diubah dalam `config
 
 ## Versi lingkungan pengujian
 
-Hasil di folder `hasil` dibuat dengan Python 3.14.0, numpy 2.5.2, pandas 3.0.5, scipy 1.18.0, dan matplotlib 3.11.2. Versi ini dicatat dari lingkungan yang digunakan; jalankan `python -m pip freeze` untuk melihat seluruh paket lingkungan.
+Hasil di folder `hasil` dibuat dengan Python 3.14.0. Paket yang dipakai langsung dan hasil `pip freeze` pada lingkungan pengujian adalah:
+
+```text
+matplotlib==3.11.2
+numpy==2.5.2
+pandas==3.0.5
+Pillow==12.3.0
+python-pptx==1.0.2
+scipy==1.18.0
+```
+
+Dependensi tidak langsung yang tercatat saat pengujian meliputi `contourpy==1.4.0`, `cycler==0.12.1`, `fonttools==4.65.0`, `kiwisolver==1.5.1`, `packaging==26.3`, `pyparsing==3.3.3`, `python-dateutil==2.9.0.post0`, dan `tzdata==2026.3`. File `requirements.txt` memuat paket yang diperlukan untuk menjalankan `main.py`.
 
 RMSE rekonstruksi sesi 6 sekitar 88,26 detik. Offset antara `measured_at` dan `uptime_ms` berubah selama sesi, sehingga asumsi offset konstan tidak sesuai untuk sesi tersebut. Penyebab perubahan belum diketahui dan 17 waktu yang diisi pada sesi 6 tidak boleh dianggap presisi; diperlukan pemeriksaan jam dan log perangkat. RMSE dihitung pada waktu yang tersedia dan bukan galat aktual waktu yang hilang.
