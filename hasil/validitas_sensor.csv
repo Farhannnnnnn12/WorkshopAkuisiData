@@ -1,5 +1,5 @@
 sensor,jumlah_valid,jumlah_total,persen_valid
 ph,845,5000,16.900000000000002
-ec,3081,5000,61.62
+ec,5000,5000,100.0
 turbidity,33,5000,0.66
 light,5000,5000,100.0

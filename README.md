@@ -1,6 +1,6 @@
 # Proyek UAS: Audit Sensor dan Pemilihan Filter
 
-Program membaca CSV lokal, mengaudit tiap sensor, merekonstruksi waktu kosong per sesi berdasarkan offset median waktu dan uptime, membersihkan salinan sinyal cahaya dengan Hampel, lalu menguji empat jenis filter untuk tiga skenario noise. Data asli tidak diubah.
+Program membaca `Data sensor baru.csv` dari folder proyek, mengaudit tiap sensor, merekonstruksi waktu kosong per sesi berdasarkan offset median waktu dan uptime, membersihkan salinan sinyal cahaya dengan Hampel, lalu menguji empat jenis filter untuk tiga skenario noise. Data asli tidak diubah.
 
 ## Menjalankan
 
@@ -17,6 +17,10 @@ python main.py
 ```
 
 Nama CSV, seed, parameter noise, dan parameter filter dapat diubah dalam `config.json`. Semua keluaran disimpan di folder `hasil`: data audit, log, ringkasan sesi, validitas, hasil semua parameter, filter terbaik, sinyal perbandingan, dan tujuh grafik PNG. Menjalankan ulang akan menimpa file hasil yang namanya sama.
+
+CSV aktif berisi 5.000 baris dan 18 kolom, dengan `calibration_version` bernilai `simulasi-ec-v1`. Dibandingkan CSV lama, kolom yang berubah adalah `ec`, `ec_adc`, `ec_mv`, dan `calibration_version`. Hasil EC pada CSV ini perlu dijelaskan dengan label simulasi tersebut; persentase valid bukan bukti keberhasilan kalibrasi perangkat fisik.
+
+Pada CSV baru, validitas berdasarkan aturan audit adalah pH 16,90%, EC 100%, kekeruhan 0,66%, dan cahaya 100%. Sinyal cahaya dan data waktunya sama dengan CSV lama sehingga hasil pemilihan filter dan rekonstruksi waktu tetap sama. PPT yang dibuat dari CSV lama masih mencantumkan hasil audit EC lama.
 
 ## Catatan interpretasi
 

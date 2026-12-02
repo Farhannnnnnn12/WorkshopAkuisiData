@@ -1,5 +1,5 @@
 {
-  "file_input": "sensor_readings_gabungan_5000 (2).csv",
+  "file_input": "Data sensor baru.csv",
   "folder_hasil": "hasil",
   "seed": 42,
   "hampel_window": 21,

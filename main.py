@@ -43,6 +43,10 @@ def jalankan():
     kurang = sorted(set(WAJIB) - set(df.columns))
     if kurang:
         raise ValueError("Kolom wajib tidak ditemukan: " + ", ".join(kurang))
+    print(f"Sumber data: {file_input.name}")
+    if "calibration_version" in df.columns:
+        versi = df["calibration_version"].dropna().astype(str).unique()
+        print("Label kalibrasi pada CSV:", ", ".join(versi))
     HASIL = FOLDER / cfg["folder_hasil"]
     HASIL.mkdir(parents=True, exist_ok=True)
     for kolom in ["seq", "uptime_ms", "ph", "ph_mv", "ec", "ec_adc", "turbidity", "turbidity_adc", "ldr_adc", "light"]:
