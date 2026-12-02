@@ -130,22 +130,33 @@ def jalankan():
                 noise[idx] += rng.choice([-1, 1], size=n) * cfg["spike_besar"]
             hasil_noise.append(x + noise)
         skenario[nama] = hasil_noise
+    # Empat metode dibandingkan dengan beberapa parameter.
+    # Moving average: setiap sampel diganti rata-rata nilai di jendela sekitarnya.
     parameter = [("Moving average", int(v)) for v in cfg["moving_average_windows"]]
+    # Median filter: setiap sampel diganti median jendela; kuat terhadap spike.
     parameter += [("Median", int(v)) for v in cfg["median_windows"]]
+    # Butterworth low-pass: melewatkan frekuensi rendah dan meredam frekuensi tinggi.
     parameter += [("Butterworth", float(v)) for v in cfg["butterworth_cutoffs_hz"]]
+    # Savitzky-Golay: mencocokkan polinom lokal untuk menghaluskan tanpa
+    # terlalu menghilangkan bentuk puncak/lembah sinyal.
     parameter += [("Savitzky-Golay", int(v)) for v in cfg["savgol_windows"]]
     def filter_sesi(x, metode, nilai, dt):
         if metode == "Butterworth":
             fs = 1 / dt
             if not 0 < nilai < fs / 2:
                 raise ValueError(f"Cutoff {nilai} Hz harus di bawah Nyquist {fs/2:.4f} Hz.")
+            # sosfiltfilt menerapkan filter maju-mundur sehingga tidak
+            # menambahkan pergeseran fase pada sinyal.
             return sosfiltfilt(butter(4, nilai, fs=fs, output="sos"), x)
         if nilai % 2 != 1 or nilai < 3 or nilai > len(x):
             raise ValueError(f"Jendela {nilai} tidak sesuai panjang sesi {len(x)}.")
         if metode == "Moving average":
+            # center=True memakai sampel sebelum dan sesudah titik tengah.
             return pd.Series(x).rolling(nilai, center=True, min_periods=1).mean().to_numpy()
         if metode == "Median":
+            # mode nearest memperlakukan tepi dengan mengulang nilai terdekat.
             return median_filter(x, size=nilai, mode="nearest")
+        # Savitzky-Golay orde 3 pada jendela ganjil yang dipilih di config.json.
         return savgol_filter(x, nilai, 3)
     rows, keluaran = [], {}
     target = np.concatenate(acuan)
@@ -156,6 +167,7 @@ def jalankan():
                 ys = [filter_sesi(x, metode, nilai, dt) for x, dt in zip(data, interval)]
             except ValueError as e:
                 raise ValueError(f"Filter {metode} parameter {nilai}: {e}") from e
+            # RMSE mengukur jarak hasil filter terhadap sinyal acuan yang sama.
             nilai_rmse = rmse(np.concatenate(ys), target)
             rows.append({"skenario": nama, "filter": metode, "parameter": nilai,
                          "rmse_awal": baseline, "rmse_filter": nilai_rmse,

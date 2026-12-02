@@ -27,6 +27,15 @@ Nama CSV, seed, parameter noise, dan parameter filter dapat diubah dalam `config
 - FFT dibuat per sesi memakai interval median uptime. Interpretasi spektrum dan filter mengasumsikan sampling mendekati seragam; periksa `ringkasan_sesi.csv` dan `seq_tidak_berurutan`. Parameter Butterworth terpilih ditandai pada grafik FFT apabila menjadi filter terbaik skenario.
 - Teknik yang relevan diambil dari materi Praktikum 2-3 (CSV/JSON), 5 (validasi dan pembersihan), dan 6 (moving average, FFT, serta Butterworth). Praktikum citra/video tidak diterapkan karena data proyek berupa sinyal sensor.
 
+## Pengertian filter pada kode
+
+- **Moving average** menghitung rata-rata nilai dalam jendela sampel. Pada kode, `rolling(nilai, center=True).mean()` menghaluskan noise acak; jendela lebih besar menghasilkan sinyal lebih halus tetapi dapat menghilangkan perubahan cepat.
+- **Median filter** mengganti titik dengan nilai tengah dari jendelanya. Pada kode, `median_filter(..., size=nilai)` lebih tahan terhadap spike atau lonjakan sesaat dibandingkan rata-rata.
+- **Butterworth low-pass** melewatkan perubahan lambat dan meredam komponen frekuensi tinggi. Pada kode, `butter(4, nilai, fs=fs, output="sos")` membuat filter orde 4, lalu `sosfiltfilt` menerapkannya maju-mundur agar tidak menambah pergeseran fase. Cutoff harus lebih kecil dari frekuensi Nyquist.
+- **Savitzky-Golay** melakukan pencocokan polinom lokal pada setiap jendela. Pada kode, `savgol_filter(x, nilai, 3)` memakai polinom orde 3 sehingga bentuk puncak dan lembah cenderung lebih terjaga saat sinyal dihaluskan.
+
+Semua filter dijalankan pada setiap sesi secara terpisah. Parameter terbaik dipilih dari nilai RMSE terkecil terhadap `light_bersih`, bukan dari nilai paling halus secara visual saja.
+
 ## Versi lingkungan pengujian
 
 Hasil di folder `hasil` dibuat dengan Python 3.14.0. Paket yang dipakai langsung dan hasil `pip freeze` pada lingkungan pengujian adalah:
