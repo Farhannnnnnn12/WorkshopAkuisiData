@@ -1,0 +1,2 @@
+jumlah_data,jumlah_sesi,ec_min_bersih,ec_max_bersih,simpangan_baku_s,gaussian_std_0_5s,spike_2_5s,seed,calibration_version
+5000,6,67.738,106.075,11.322325209097539,5.661162604548769,28.30581302274385,42,data-ec-v1

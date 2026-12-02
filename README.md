@@ -1,58 +1,60 @@
-# Proyek UAS: Audit Sensor dan Pemilihan Filter
+# Proyek UAS: Audit dan Pemilihan Filter Sinyal EC
 
-Program membaca `Data sensor baru.csv` dari folder proyek, mengaudit tiap sensor, merekonstruksi waktu kosong per sesi berdasarkan offset median waktu dan uptime, membersihkan salinan sinyal cahaya dengan Hampel, lalu menguji empat jenis filter untuk tiga skenario noise. Data asli tidak diubah.
+Implementasi ini mengikuti **Proposal Workshop Akuisisi Data - Kelompok 4 - Revisi EC**. Sinyal utama seluruh tahap pembersihan, penambahan noise, FFT, pemilihan filter, dan evaluasi RMSE adalah `ec`, bukan `light`.
 
-## Menjalankan
-
-Pasang dependensi jika diperlukan:
+## Menjalankan program
 
 ```powershell
 python -m pip install -r requirements.txt
-```
-
-Dari folder `Projek UAS`, jalankan:
-
-```powershell
 python main.py
 ```
 
-Nama CSV, seed, parameter noise, dan parameter filter dapat diubah dalam `config.json`. Semua keluaran disimpan di folder `hasil`: data audit, log, ringkasan sesi, validitas, hasil semua parameter, filter terbaik, sinyal perbandingan, dan tujuh grafik PNG. Menjalankan ulang akan menimpa file hasil yang namanya sama.
+Input aktif ditentukan oleh `config.json` dan saat ini memakai `Data sensor baru.csv`. Semua keluaran disimpan di folder `hasil/`.
 
-CSV aktif berisi 5.000 baris dan 18 kolom, dengan `calibration_version` bernilai `simulasi-ec-v1`. Dibandingkan CSV lama, kolom yang berubah adalah `ec`, `ec_adc`, `ec_mv`, dan `calibration_version`. Hasil EC pada CSV ini perlu dijelaskan dengan label simulasi tersebut; persentase valid bukan bukti keberhasilan kalibrasi perangkat fisik.
+## Alur analisis EC
 
-Pada CSV baru, validitas berdasarkan aturan audit adalah pH 16,90%, EC 100%, kekeruhan 0,66%, dan cahaya 100%. Sinyal cahaya dan data waktunya sama dengan CSV lama sehingga hasil pemilihan filter dan rekonstruksi waktu tetap sama. PPT yang dibuat dari CSV lama masih mencantumkan hasil audit EC lama.
+1. Memeriksa kolom EC dan metadata yang diperlukan.
+2. Membentuk sesi dari perubahan `boot_id` tanpa mengubah urutan rekaman.
+3. Merekonstruksi `measured_at` yang kosong dari median offset waktu terhadap `uptime_ms` pada sesi yang sama.
+4. Menandai EC valid jika nilainya terhingga dan `ec_adc` berada pada 0-4094. Nilai ADC 4095 dianggap jenuh.
+5. Mendeteksi outlier EC per sesi dengan Hampel 21 sampel dan ambang `3 x 1,4826 x MAD`. Penggantian hanya dilakukan pada `ec_bersih`; data mentah dipertahankan.
+6. Menghitung simpangan baku sampel `S` dari gabungan `ec_bersih`.
+7. Membuat tiga skenario dengan seed 42: N1 Gaussian `sigma = 0,5S`, N2 spike `plus/minus 2,5S` pada sekitar 5% sampel per sesi, dan N3 gabungan keduanya.
+8. Membandingkan moving average, median, Butterworth orde 4, dan Savitzky-Golay orde 3 secara terpisah pada setiap sesi.
+9. Memilih parameter dengan RMSE gabungan terkecil terhadap `ec_bersih` dan melaporkan RMSE per sesi sebagai data pendamping.
 
-## Catatan interpretasi
+## Hasil saat ini
 
-- Sesi ditentukan dari perubahan `boot_id` dalam urutan CSV. Rekonstruksi memakai median offset timestamp terhadap uptime pada sesi yang sama, dan kesalahannya diuji terhadap timestamp yang tersedia. Kolom `waktu_diisi` menandai waktu hasil estimasi. `seq_tidak_berurutan` menunjukkan adanya urutan yang perlu diperiksa.
-- Validitas adalah aturan audit, bukan bukti kondisi fisik sensor: pH 1-14 dengan `ph_mv >= 50`, EC dan kekeruhan ADC 0-4094, dan cahaya tersedia dengan ADC 0-4094. Penyebab pembacaan pH tidak dapat dipastikan dari CSV saja.
-- Hampel menggunakan median dan MAD lokal per sesi. Jika MAD nol, titik tidak ditandai sebagai outlier. Sinyal acuan mengganti outlier dengan median dan menginterpolasi nilai cahaya tidak valid, sementara kolom asli tetap tersedia.
-- Noise buatan menggunakan seed tetap. RMSE dihitung terhadap cahaya bersih yang masih memiliki noise sensor; hasil menunjukkan kemampuan mengembalikan acuan tersebut, bukan akurasi terhadap cahaya sebenarnya. Angka 13 pada proposal bukan batas minimum RMSE yang terbukti. Kemenangan filter diukur pada data dan realisasi noise yang sama sehingga bukan uji generalisasi.
-- FFT dibuat per sesi memakai interval median uptime. Interpretasi spektrum dan filter mengasumsikan sampling mendekati seragam; periksa `ringkasan_sesi.csv` dan `seq_tidak_berurutan`. Parameter Butterworth terpilih ditandai pada grafik FFT apabila menjadi filter terbaik skenario.
-- Teknik yang relevan diambil dari materi Praktikum 2-3 (CSV/JSON), 5 (validasi dan pembersihan), dan 6 (moving average, FFT, serta Butterworth). Praktikum citra/video tidak diterapkan karena data proyek berupa sinyal sensor.
+Dataset memiliki 5.000 baris, 6 sesi, dan label `calibration_version = data-ec-v1`.
 
-## Pengertian filter pada kode
+- EC valid menurut aturan audit: 5.000/5.000 atau 100%.
+- ADC EC jenuh 4095: 0.
+- Outlier Hampel EC: 629 titik. Jumlah ini adalah hasil aturan statistik, bukan bukti bahwa 629 pengukuran fisik pasti salah.
+- Simpangan baku acuan `S`: 11,322325 satuan data EC.
+- N1: moving average 21, RMSE 5,658627 menjadi 3,131740; turun 44,66%.
+- N2: median 5, RMSE 6,329372 menjadi 2,854049; turun 54,91%.
+- N3: moving average 31, RMSE 8,446842 menjadi 3,373640; turun 60,06%.
 
-- **Moving average** menghitung rata-rata nilai dalam jendela sampel. Pada kode, `rolling(nilai, center=True).mean()` menghaluskan noise acak; jendela lebih besar menghasilkan sinyal lebih halus tetapi dapat menghilangkan perubahan cepat.
-- **Median filter** mengganti titik dengan nilai tengah dari jendelanya. Pada kode, `median_filter(..., size=nilai)` lebih tahan terhadap spike atau lonjakan sesaat dibandingkan rata-rata.
-- **Butterworth low-pass** melewatkan perubahan lambat dan meredam komponen frekuensi tinggi. Pada kode, `butter(4, nilai, fs=fs, output="sos")` membuat filter orde 4, lalu `sosfiltfilt` menerapkannya maju-mundur agar tidak menambah pergeseran fase. Cutoff harus lebih kecil dari frekuensi Nyquist.
-- **Savitzky-Golay** melakukan pencocokan polinom lokal pada setiap jendela. Pada kode, `savgol_filter(x, nilai, 3)` memakai polinom orde 3 sehingga bentuk puncak dan lembah cenderung lebih terjaga saat sinyal dihaluskan.
+Ketiga skenario memenuhi target rancangan penurunan RMSE minimal 25% pada realisasi noise ini.
 
-Semua filter dijalankan pada setiap sesi secara terpisah. Parameter terbaik dipilih dari nilai RMSE terkecil terhadap `light_bersih`, bukan dari nilai paling halus secara visual saja.
+## Keluaran utama
 
-## Versi lingkungan pengujian
+- `data_hasil_audit.csv`: data asli beserta sesi, waktu rekonstruksi, status EC, dan `ec_bersih`.
+- `audit_ec.csv` dan `validitas_ec_per_sesi.csv`: ringkasan audit EC keseluruhan dan per sesi.
+- `log_pembersihan_ec.csv`: jumlah serta alasan penandaan/penggantian.
+- `ringkasan_sesi.csv` dan `ringkasan_ec.csv`: audit waktu, skala EC, dan parameter noise aktual.
+- `hasil_perbandingan_filter_ec.csv`: RMSE gabungan seluruh kandidat.
+- `hasil_perbandingan_filter_ec_per_sesi.csv`: RMSE setiap kandidat pada setiap sesi.
+- `filter_terbaik_ec.csv` dan `sinyal_perbandingan_ec.csv`: pilihan terbaik dan sinyal hasilnya.
+- Tujuh grafik PNG bertema linimasa, validitas EC, pembersihan EC, FFT EC, parameter filter, sinyal hasil filter, dan RMSE.
 
-Hasil di folder `hasil` dibuat dengan Python 3.14.0. Paket yang dipakai langsung dan hasil `pip freeze` pada lingkungan pengujian adalah:
+## Batas interpretasi
 
-```text
-matplotlib==3.11.2
-numpy==2.5.2
-pandas==3.0.5
-Pillow==12.3.0
-python-pptx==1.0.2
-scipy==1.18.0
-```
+- `ec_bersih` adalah acuan internal yang masih mungkin mengandung noise dan bias sensor. RMSE tidak mengukur akurasi terhadap EC air sebenarnya.
+- Kelolosan aturan `ec_adc` tidak membuktikan kalibrasi fisik perangkat. Satuan fisik harus dikonfirmasi dari konfigurasi dan catatan kalibrasi alat; sebelum itu hasil disebut satuan data EC.
+- Noise N1-N3 merupakan rancangan eksperimen, bukan estimasi noise bawaan sensor.
+- Pemilihan dan penilaian filter memakai dataset serta realisasi noise yang sama, sehingga belum membuktikan generalisasi ke rekaman lain.
+- Sesi 6 memiliki RMSE rekonstruksi waktu sekitar 88,26 detik. Sebanyak 17 timestamp hasil estimasi pada sesi tersebut harus dianggap perkiraan.
+- FFT dan Butterworth memakai interval median tiap sesi; interpretasinya mengasumsikan sampling cukup mendekati seragam.
 
-Dependensi tidak langsung yang tercatat saat pengujian meliputi `contourpy==1.4.0`, `cycler==0.12.1`, `fonttools==4.65.0`, `kiwisolver==1.5.1`, `packaging==26.3`, `pyparsing==3.3.3`, `python-dateutil==2.9.0.post0`, dan `tzdata==2026.3`. File `requirements.txt` memuat paket yang diperlukan untuk menjalankan `main.py`.
-
-RMSE rekonstruksi sesi 6 sekitar 88,26 detik. Offset antara `measured_at` dan `uptime_ms` berubah selama sesi, sehingga asumsi offset konstan tidak sesuai untuk sesi tersebut. Penyebab perubahan belum diketahui dan 17 waktu yang diisi pada sesi 6 tidak boleh dianggap presisi; diperlukan pemeriksaan jam dan log perangkat. RMSE dihitung pada waktu yang tersedia dan bukan galat aktual waktu yang hilang.
+Teknik yang digunakan merujuk pada materi CSV/JSON, validasi dan pembersihan data, moving average, FFT, dan Butterworth. Praktikum citra/video tidak digunakan karena proyek menganalisis sinyal sensor EC.

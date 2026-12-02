@@ -1,0 +1,8 @@
+langkah,jumlah,alasan
+Waktu kosong/tidak terbaca,95,Tanggal tidak tersedia atau tidak dapat dibaca
+Waktu direkonstruksi,95,Offset median waktu terhadap uptime per sesi
+EC kosong/nonfinite,0,Nilai EC kosong atau bukan angka terhingga
+ADC EC jenuh,0,ec_adc bernilai 4095
+EC tidak valid lainnya,0,ec_adc kosong atau di luar 0-4094
+Outlier EC,629,Hampel per sesi; diganti median hanya pada ec_bersih
+EC diinterpolasi,0,Hanya celah internal hingga 3 sampel

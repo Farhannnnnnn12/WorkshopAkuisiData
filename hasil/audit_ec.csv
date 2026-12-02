@@ -1,0 +1,2 @@
+sensor,jumlah_total,jumlah_valid,persen_valid,nilai_kosong_atau_nonfinite,adc_jenuh_4095,adc_lain_di_luar_rentang,outlier_hampel,nilai_diinterpolasi
+EC,5000,5000,100.0,0,0,0,629,0
