@@ -24,6 +24,20 @@ def simpan_grafik(nama):
     plt.close()
 
 
+def plot_per_sesi(ax, df, nilai, label, **kwargs):
+    """Plot berbasis waktu tanpa menarik garis melewati jeda antarsesi."""
+    nilai = np.asarray(nilai)
+    warna = kwargs.pop("color", None)
+    if warna is None:
+        warna = ax._get_lines.get_next_color()
+    for urutan, (_, g) in enumerate(df.groupby("sesi", sort=False)):
+        posisi = df.index.get_indexer(g.index)
+        ax.plot(
+            g["waktu_rekonstruksi"], nilai[posisi],
+            label=label if urutan == 0 else "_nolegend_", color=warna, **kwargs,
+        )
+
+
 def rmse(a, b):
     a = np.asarray(a, dtype=float)
     b = np.asarray(b, dtype=float)
@@ -50,12 +64,16 @@ def filter_sesi(x, metode, nilai, dt):
         if not 0 < nilai < fs / 2:
             raise ValueError(f"cutoff {nilai} Hz harus di bawah Nyquist {fs / 2:.4f} Hz")
         return sosfiltfilt(butter(4, nilai, fs=fs, output="sos"), x)
+    if metode not in {"Moving average", "Median", "Savitzky-Golay"}:
+        raise ValueError(f"metode filter tidak dikenal: {metode}")
     if nilai % 2 != 1 or nilai < 3 or nilai > len(x):
         raise ValueError(f"jendela {nilai} tidak sesuai panjang sesi {len(x)}")
     if metode == "Moving average":
         return pd.Series(x).rolling(nilai, center=True, min_periods=1).mean().to_numpy()
     if metode == "Median":
         return median_filter(x, size=nilai, mode="nearest")
+    if nilai <= 3:
+        raise ValueError("jendela Savitzky-Golay harus lebih besar dari orde polinom 3")
     return savgol_filter(x, nilai, 3)
 
 
@@ -119,7 +137,7 @@ def jalankan():
             "waktu_diisi": int(kosong.sum()),
         })
 
-    # Aturan proposal: EC harus terhingga dan ADC 0-4094; 4095 dianggap jenuh.
+
     df["ec_valid"] = (
         np.isfinite(df["ec"]) & np.isfinite(df["ec_adc"])
         & df["ec_adc"].between(0, 4094)
@@ -254,12 +272,72 @@ def jalankan():
     hasil_filter_sesi = pd.DataFrame(rows_sesi)
     terbaik = hasil_filter.loc[hasil_filter.groupby("skenario")["rmse_filter"].idxmin()].copy()
     terbaik["target_25_persen"] = terbaik["penurunan_persen"] >= 25
+    terbaik_per_metode = hasil_filter.loc[
+        hasil_filter.groupby(["skenario", "filter"])["rmse_filter"].idxmin()
+    ].copy()
 
     hasil_sinyal = df[["id", "sesi", "waktu_rekonstruksi", "ec", "ec_adc", "ec_mv", "ec_valid", "ec_outlier", "ec_diisi", "ec_bersih"]].copy()
+    slug_filter = {
+        "Moving average": "moving_average",
+        "Median": "median",
+        "Butterworth": "butterworth",
+        "Savitzky-Golay": "savitzky_golay",
+    }
     for nama in skenario:
         baris = terbaik[terbaik["skenario"] == nama].iloc[0]
         hasil_sinyal[nama + "_bernoise"] = np.concatenate(skenario[nama])
         hasil_sinyal[nama + "_filter_terbaik"] = keluaran[(nama, baris["filter"], baris["parameter"])]
+        for _, pilihan in terbaik_per_metode[terbaik_per_metode["skenario"] == nama].iterrows():
+            kolom = f"{nama}_{slug_filter[pilihan['filter']]}"
+            hasil_sinyal[kolom] = keluaran[(nama, pilihan["filter"], pilihan["parameter"])]
+
+    # Ringkas jeda nyata antarsesi dan ambil 10 sampel pada kedua sisi transisi.
+    transisi_rows = []
+    sampel_transisi = []
+    for nomor in range(len(kelompok) - 1):
+        sebelum = kelompok[nomor]
+        sesudah = kelompok[nomor + 1]
+        akhir = sebelum.iloc[-1]
+        awal = sesudah.iloc[0]
+        waktu_akhir = df.loc[akhir.name, "waktu_rekonstruksi"]
+        waktu_awal = df.loc[awal.name, "waktu_rekonstruksi"]
+        jeda_s = (waktu_awal - waktu_akhir).total_seconds()
+        interval_acuan = float(np.median([interval[nomor], interval[nomor + 1]]))
+        if jeda_s <= 0:
+            status = "waktu mundur/bertumpuk"
+        elif jeda_s <= 1.5 * interval_acuan:
+            status = "langsung berlanjut"
+        else:
+            status = "ada jeda/kosong"
+        label = f"Sesi {nomor + 1} ke {nomor + 2}"
+        transisi_rows.append({
+            "transisi": label,
+            "sesi_sebelum": nomor + 1,
+            "sesi_sesudah": nomor + 2,
+            "waktu_akhir_utc": waktu_akhir,
+            "waktu_awal_utc": waktu_awal,
+            "jeda_detik": jeda_s,
+            "interval_acuan_detik": interval_acuan,
+            "status": status,
+        })
+        for posisi, indeks in enumerate(sebelum.tail(10).index, -len(sebelum.tail(10))):
+            sampel_transisi.append({
+                "transisi": label, "posisi": posisi, "label_T": f"T{posisi}",
+                "sesi": nomor + 1, "waktu_asli": df.at[indeks, "waktu_asli"],
+                "waktu_rekonstruksi": df.at[indeks, "waktu_rekonstruksi"],
+                "waktu_diisi": df.at[indeks, "waktu_diisi"],
+                "ec_mentah": df.at[indeks, "ec"], "ec_bersih": df.at[indeks, "ec_bersih"],
+            })
+        for posisi, indeks in enumerate(sesudah.head(10).index, 1):
+            sampel_transisi.append({
+                "transisi": label, "posisi": posisi, "label_T": f"T+{posisi}",
+                "sesi": nomor + 2, "waktu_asli": df.at[indeks, "waktu_asli"],
+                "waktu_rekonstruksi": df.at[indeks, "waktu_rekonstruksi"],
+                "waktu_diisi": df.at[indeks, "waktu_diisi"],
+                "ec_mentah": df.at[indeks, "ec"], "ec_bersih": df.at[indeks, "ec_bersih"],
+            })
+    ringkasan_transisi = pd.DataFrame(transisi_rows)
+    data_transisi = pd.DataFrame(sampel_transisi)
 
     ringkasan_ec = pd.DataFrame([{
         "jumlah_data": len(df),
@@ -282,7 +360,10 @@ def jalankan():
     hasil_filter.to_csv(HASIL / "hasil_perbandingan_filter_ec.csv", index=False)
     hasil_filter_sesi.to_csv(HASIL / "hasil_perbandingan_filter_ec_per_sesi.csv", index=False)
     terbaik.to_csv(HASIL / "filter_terbaik_ec.csv", index=False)
+    terbaik_per_metode.to_csv(HASIL / "filter_terbaik_per_metode_ec.csv", index=False)
     hasil_sinyal.to_csv(HASIL / "sinyal_perbandingan_ec.csv", index=False)
+    ringkasan_transisi.to_csv(HASIL / "ringkasan_transisi_sesi.csv", index=False)
+    data_transisi.to_csv(HASIL / "data_transisi_10_sampel.csv", index=False)
 
     fig, ax = plt.subplots(figsize=(11, 4))
     for sesi, g in df.groupby("sesi", sort=False):
@@ -297,9 +378,9 @@ def jalankan():
     simpan_grafik("02_validitas_ec_per_sesi.png")
 
     fig, ax = plt.subplots(figsize=(11, 4))
-    ax.plot(df.index, df["ec"], alpha=.5, label="EC mentah")
-    ax.plot(df.index, df["ec_bersih"], label="EC bersih", linewidth=1)
-    ax.set(title="Sinyal EC sebelum dan sesudah pembersihan", xlabel="Nomor baris", ylabel="EC (satuan data)")
+    plot_per_sesi(ax, df, df["ec"], "EC mentah", alpha=.5)
+    plot_per_sesi(ax, df, df["ec_bersih"], "EC bersih", linewidth=1)
+    ax.set(title="Sinyal EC sebelum dan sesudah pembersihan", xlabel="Waktu UTC", ylabel="EC (satuan data)")
     ax.legend(); ax.grid(alpha=.3)
     simpan_grafik("03_ec_bersih.png")
 
@@ -325,11 +406,11 @@ def jalankan():
 
     fig, axes = plt.subplots(3, 1, figsize=(11, 9), sharex=True)
     for ax, nama in zip(axes, skenario):
-        ax.plot(hasil_sinyal.index, hasil_sinyal[nama + "_bernoise"], alpha=.25, label="EC bernoise")
-        ax.plot(hasil_sinyal.index, hasil_sinyal["ec_bersih"], alpha=.7, label="Acuan EC")
-        ax.plot(hasil_sinyal.index, hasil_sinyal[nama + "_filter_terbaik"], label="Filter terbaik", linewidth=1)
+        plot_per_sesi(ax, df, hasil_sinyal[nama + "_bernoise"], "EC bernoise", alpha=.25)
+        plot_per_sesi(ax, df, hasil_sinyal["ec_bersih"], "Acuan EC", alpha=.7)
+        plot_per_sesi(ax, df, hasil_sinyal[nama + "_filter_terbaik"], "Filter terbaik", linewidth=1)
         ax.set(title=nama, ylabel="EC"); ax.legend(); ax.grid(alpha=.3)
-    axes[-1].set_xlabel("Nomor baris")
+    axes[-1].set_xlabel("Waktu UTC (ruang kosong = tidak ada sampel)")
     simpan_grafik("06_perbandingan_sinyal_ec.png")
 
     fig, ax = plt.subplots(figsize=(8, 4))
@@ -341,10 +422,75 @@ def jalankan():
     ax.legend()
     simpan_grafik("07_rmse_skenario_ec.png")
 
+    # Data acuan/asli yang benar-benar dipakai untuk membentuk N1, N2, dan N3.
+    fig, axes = plt.subplots(4, 1, figsize=(12, 11), sharex=True)
+    plot_per_sesi(axes[0], df, df["ec"], "EC mentah", alpha=.35)
+    plot_per_sesi(axes[0], df, df["ec_bersih"], "EC bersih (data asli/acuan)", linewidth=1)
+    axes[0].set_title("Data asli sebelum penambahan noise")
+    axes[0].legend(); axes[0].grid(alpha=.3)
+    for ax, nama in zip(axes[1:], skenario):
+        plot_per_sesi(ax, df, hasil_sinyal["ec_bersih"], "Data asli/acuan", color="black", linewidth=1)
+        plot_per_sesi(ax, df, hasil_sinyal[nama + "_bernoise"], f"{nama} bernoise", alpha=.45, linewidth=.8)
+        ax.set_title(f"{nama}: data asli dibandingkan dengan data setelah noise")
+        ax.legend(); ax.grid(alpha=.3)
+    for ax in axes:
+        ax.set_ylabel("EC")
+    axes[-1].set_xlabel("Waktu UTC (ruang kosong = tidak ada sampel)")
+    simpan_grafik("08_data_asli_dan_N1_N2_N3.png")
+
+    # Bandingkan keluaran terbaik dari masing-masing empat jenis filter.
+    warna_filter = {
+        "Moving average": "tab:green", "Median": "tab:red",
+        "Butterworth": "tab:purple", "Savitzky-Golay": "tab:brown",
+    }
+    for urutan, nama in enumerate(skenario, 9):
+        fig, axes = plt.subplots(2, 2, figsize=(13, 8), sharex=True, sharey=True)
+        pilihan_skenario = terbaik_per_metode[terbaik_per_metode["skenario"] == nama]
+        for ax, metode in zip(axes.flat, ["Moving average", "Median", "Butterworth", "Savitzky-Golay"]):
+            pilihan = pilihan_skenario[pilihan_skenario["filter"] == metode].iloc[0]
+            kolom = f"{nama}_{slug_filter[metode]}"
+            plot_per_sesi(ax, df, df["ec"], "EC mentah", color="gray", alpha=.18, linewidth=.7)
+            plot_per_sesi(ax, df, hasil_sinyal[nama + "_bernoise"], f"{nama} bernoise", color="tab:blue", alpha=.18, linewidth=.7)
+            plot_per_sesi(ax, df, hasil_sinyal["ec_bersih"], "Data asli/acuan", color="black", alpha=.75, linewidth=.8)
+            plot_per_sesi(ax, df, hasil_sinyal[kolom], "Hasil filter", color=warna_filter[metode], linewidth=1)
+            satuan = "Hz" if metode == "Butterworth" else "sampel"
+            ax.set_title(f"{metode}: {pilihan['parameter']:g} {satuan} | RMSE {pilihan['rmse_filter']:.3f}")
+            ax.set_ylabel("EC"); ax.grid(alpha=.3); ax.legend(fontsize=7)
+        axes[-1, 0].set_xlabel("Waktu UTC (jeda tidak disambung)")
+        axes[-1, 1].set_xlabel("Waktu UTC (jeda tidak disambung)")
+        fig.suptitle(f"{nama}: data mentah, noise, acuan, dan empat hasil filter", fontsize=14)
+        simpan_grafik(f"{urutan:02d}_empat_filter_{nama}.png")
+
+    # Perlihatkan 10 sampel sebelum/sesudah setiap pergantian sesi pada waktu nyata.
+    fig, axes = plt.subplots(len(transisi_rows), 1, figsize=(12, 3 * len(transisi_rows)))
+    axes = np.atleast_1d(axes)
+    for ax, info in zip(axes, transisi_rows):
+        bagian = data_transisi[data_transisi["transisi"] == info["transisi"]].copy()
+        waktu_nol = pd.Timestamp(info["waktu_akhir_utc"])
+        bagian["relatif_s"] = (pd.to_datetime(bagian["waktu_rekonstruksi"], utc=True) - waktu_nol).dt.total_seconds()
+        kiri = bagian[bagian["posisi"] < 0]
+        kanan = bagian[bagian["posisi"] > 0]
+        ax.plot(kiri["relatif_s"], kiri["ec_bersih"], "o-", label=f"Sesi {info['sesi_sebelum']} (T-10 s.d. T-1)")
+        ax.plot(kanan["relatif_s"], kanan["ec_bersih"], "o-", label=f"Sesi {info['sesi_sesudah']} (T+1 s.d. T+10)")
+        if info["jeda_detik"] > 0:
+            ax.axvspan(0, info["jeda_detik"], color="gray", alpha=.18, label="Jeda tanpa sampel")
+        ax.set_title(f"{info['transisi']}: {info['jeda_detik']:.3f} detik — {info['status']}")
+        ax.set(xlabel="Detik relatif terhadap sampel terakhir sesi sebelumnya", ylabel="EC bersih")
+        ax.grid(alpha=.3); ax.legend(fontsize=8)
+    simpan_grafik("12_transisi_10_sampel.png")
+
+    fig, ax = plt.subplots(figsize=(9, 4))
+    ax.bar(ringkasan_transisi["transisi"], ringkasan_transisi["jeda_detik"])
+    ax.axhline(float(np.median(interval)), linestyle="--", color="black", label="Interval normal median")
+    ax.set(title="Durasi jeda pada setiap pergantian sesi", xlabel="Pergantian sesi", ylabel="Jeda (detik)")
+    ax.tick_params(axis="x", rotation=20); ax.legend(); ax.grid(axis="y", alpha=.3)
+    simpan_grafik("13_jeda_antarsesi.png")
+
     print(f"Jumlah data: {len(df)} | Jumlah sesi: {df['sesi'].nunique()}")
     print("\nAudit EC:\n", audit_ec.to_string(index=False))
     print(f"\nSkala S: {skala_ec:.6f} | Gaussian: {gaussian_std:.6f} | Spike: {spike_besar:.6f}")
     print("\nFilter terbaik:\n", terbaik.to_string(index=False))
+    print("\nTransisi antarsesi:\n", ringkasan_transisi[["transisi", "jeda_detik", "status"]].to_string(index=False))
     print(f"\nHasil tersimpan di: {HASIL}")
     print("Catatan: RMSE mengukur pemulihan terhadap ec_bersih, bukan akurasi fisik EC.")
 
