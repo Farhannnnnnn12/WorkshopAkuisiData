@@ -100,6 +100,11 @@ def buat():
     ringkasan = pd.read_csv(HASIL / "ringkasan_ec.csv").iloc[0]
     sesi = pd.read_csv(HASIL / "ringkasan_sesi.csv")
     terbaik = pd.read_csv(HASIL / "filter_terbaik_ec.csv")
+    per_metode = pd.read_csv(HASIL / "filter_terbaik_per_metode_ec.csv")
+    transisi = pd.read_csv(HASIL / "ringkasan_transisi_sesi.csv")
+    log = pd.read_csv(HASIL / "log_pembersihan_ec.csv").set_index("langkah")["jumlah"]
+    nomor = iter(range(2, 100))
+    pemenang = {r["skenario"]: r for _, r in terbaik.iterrows()}
 
     prs = Presentation()
     prs.slide_width = Inches(13.333)
@@ -116,7 +121,7 @@ def buat():
     teks(slide, "Dosen pengampu: Afifah Dwi Ramadhani, S.ST., M.Tr.T.", 1.15, 6.35, 9.5, .35, 11, MUTED)
 
     # 2 — Fokus
-    slide = dasar(prs, "Fokus dan pertanyaan penelitian", 2)
+    slide = dasar(prs, "Fokus dan pertanyaan penelitian", next(nomor))
     bullets(slide, [
         "Mengaudit kelengkapan, rentang ADC, outlier, waktu, dan sesi pada sinyal EC.",
         "Membandingkan empat filter pada noise Gaussian, spike, dan gabungannya.",
@@ -129,11 +134,11 @@ def buat():
     teks(slide, "Bukan sinyal cahaya", 8.8, 4.35, 3.4, .35, 13, MUTED, False, PP_ALIGN.CENTER)
 
     # 3 — Data
-    slide = dasar(prs, "Data dan masalah awal", 3)
-    kartu_angka(slide, .7, 1.55, 2.75, "5.000", "baris data EC")
-    kartu_angka(slide, 3.72, 1.55, 2.75, "6", "sesi berdasarkan boot_id", ORANGE)
-    kartu_angka(slide, 6.74, 1.55, 2.75, "95", "timestamp kosong")
-    kartu_angka(slide, 9.76, 1.55, 2.75, "1,112 s", "median interval uptime", ORANGE)
+    slide = dasar(prs, "Data dan masalah awal", next(nomor))
+    kartu_angka(slide, .7, 1.55, 2.75, f"{int(audit['jumlah_total']):,}".replace(",", "."), "baris data EC")
+    kartu_angka(slide, 3.72, 1.55, 2.75, str(len(sesi)), "sesi berdasarkan boot_id", ORANGE)
+    kartu_angka(slide, 6.74, 1.55, 2.75, str(int(log["Waktu kosong/tidak terbaca"])), "timestamp kosong")
+    kartu_angka(slide, 9.76, 1.55, 2.75, str(int(audit["sinyal_jenuh"])), "sampel EC jenuh (3,3 V)", ORANGE)
     bullets(slide, [
         f"Label dataset: {ringkasan['calibration_version']}.",
         f"Rentang EC bersih: {ringkasan['ec_min_bersih']:.3f}–{ringkasan['ec_max_bersih']:.3f} satuan data.",
@@ -142,7 +147,7 @@ def buat():
     ], .9, 3.25, 11.6, 2.8, 18)
 
     # 4 — Alur
-    slide = dasar(prs, "Alur pengolahan sesuai proposal revisi", 4)
+    slide = dasar(prs, "Alur pengolahan sesuai proposal revisi", next(nomor))
     tahap = [
         ("1", "Baca & validasi", "ec, ec_adc, ec_mv"),
         ("2", "Pisahkan sesi", "boot_id dan uptime"),
@@ -160,37 +165,69 @@ def buat():
     teks(slide, "Semua pembersihan dan filtering dilakukan terpisah per sesi agar tidak melintasi jeda restart.", .85, 5.35, 11.7, .55, 16, TEAL, True, PP_ALIGN.CENTER)
 
     # 5 — Waktu
-    slide = dasar(prs, "Enam sesi dan rekonstruksi waktu", 5)
-    tambah_gambar(slide, "01_timeline_sesi.png", .65, 1.45, 8.4, 4.8)
-    rmse6 = sesi.loc[sesi["sesi"] == 6, "rmse_rekonstruksi_s"].iloc[0]
-    isi6 = int(sesi.loc[sesi["sesi"] == 6, "waktu_diisi"].iloc[0])
-    kotak(slide, 9.35, 1.65, 3.25, 3.85, NAVY, True)
-    teks(slide, "CATATAN SESI 6", 9.7, 2.0, 2.55, .35, 11, CYAN, True, PP_ALIGN.CENTER)
-    teks(slide, f"{rmse6:.2f} s", 9.7, 2.65, 2.55, .7, 30, WHITE, True, PP_ALIGN.CENTER)
-    teks(slide, "RMSE rekonstruksi waktu", 9.7, 3.32, 2.55, .4, 11, MUTED, False, PP_ALIGN.CENTER)
-    teks(slide, f"{isi6} waktu estimasi\nharus dianggap perkiraan", 9.7, 4.15, 2.55, .75, 13, ORANGE, True, PP_ALIGN.CENTER)
+    slide = dasar(prs, "Enam sesi dan rekonstruksi waktu", next(nomor))
+    tambah_gambar(slide, "01_timeline_sesi.png", .65, 1.45, 8.4, 3.05)
+    s6 = sesi.loc[sesi["sesi"] == 6].iloc[0]
+    bullets(slide, [
+        f"{int(log['Waktu kosong/tidak terbaca'])} timestamp kosong diisi dari uptime_ms pada sesi yang sama.",
+        "Celah di tengah: interpolasi linear; tepi sesi: garis lurus dari 30 sampel terdekat.",
+        "Metode lama (satu offset median) meleset karena jam sesi 6 bergeser.",
+    ], .75, 4.75, 8.3, 2.2, 14)
+    kotak(slide, 9.35, 1.65, 3.25, 4.6, NAVY, True)
+    teks(slide, "CATATAN SESI 6", 9.7, 1.95, 2.55, .35, 11, CYAN, True, PP_ALIGN.CENTER)
+    teks(slide, f"{abs(s6['drift_jam_vs_uptime_s']):.0f} s", 9.7, 2.5, 2.55, .7, 30, WHITE, True, PP_ALIGN.CENTER)
+    teks(slide, "pergeseran jam vs uptime\nselama sesi 6", 9.7, 3.2, 2.55, .6, 11, MUTED, False, PP_ALIGN.CENTER)
+    teks(slide, f"Sebelumnya {int(s6['waktu_diisi'])} sampel awal salah tempat ±2,5 menit; kini mulai {str(s6['awal_utc'])[11:19]} UTC.",
+         9.6, 4.15, 2.75, 1.4, 12, ORANGE, True, PP_ALIGN.CENTER)
+
+    # Ruang kosong antarsesi
+    slide = dasar(prs, "Kenapa grafik punya ruang kosong?", next(nomor))
+    tambah_gambar(slide, "13_jeda_antarsesi.png", .65, 1.45, 7.6, 3.8)
+    terlama = transisi.loc[transisi["jeda_detik"].idxmax()]
+    bullets(slide, [
+        "Setiap boot_id baru = perangkat restart; selama jeda tidak ada sampel.",
+        "Garis sengaja tidak disambung agar tidak membuat data palsu.",
+        "Pembersihan dan filter dijalankan per sesi, tidak melintasi jeda.",
+    ], 8.55, 1.6, 4.1, 3.6, 14.5)
+    kotak(slide, .7, 5.55, 11.9, 1.2, PALE, True)
+    teks(slide, f"Jeda terlama: {terlama['transisi']} ≈ {terlama['jeda_detik'] / 60:.1f} menit, "
+         f"padahal interval normal hanya ±{sesi['interval_median_s'].median():.2f} detik.",
+         .95, 5.8, 11.4, .7, 16, TEAL, True, PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE)
 
     # 6 — Audit
-    slide = dasar(prs, "Hasil audit EC", 6)
+    slide = dasar(prs, "Hasil audit EC", next(nomor))
     tambah_gambar(slide, "02_validitas_ec_per_sesi.png", .7, 1.55, 7.4, 4.55)
-    kartu_angka(slide, 8.55, 1.8, 3.65, "100%", "EC valid menurut aturan audit")
-    kartu_angka(slide, 8.55, 3.25, 3.65, str(int(audit["adc_jenuh_4095"])), "ADC EC jenuh 4095", ORANGE)
-    kartu_angka(slide, 8.55, 4.7, 3.65, str(int(audit["outlier_hampel"])), "titik ditandai Hampel")
-    teks(slide, "Kelolosan audit tidak otomatis membuktikan akurasi fisik sensor.", 8.5, 6.2, 3.8, .5, 11.5, DARK, True, PP_ALIGN.CENTER)
+    kartu_angka(slide, 8.55, 1.6, 3.65, f"{audit['persen_valid']:.2f}%".replace(".", ","), "EC valid menurut aturan audit")
+    kartu_angka(slide, 8.55, 3.0, 3.65, str(int(audit["sinyal_jenuh"])), "jenuh: ec_mv = 3300 mV (batas ADC)", ORANGE)
+    kartu_angka(slide, 8.55, 4.4, 3.65, str(int(audit["outlier_hampel"])), "titik ditandai Hampel")
+    teks(slide, "Semua sampel jenuh (588 titik, 21,2%) berada di sesi 6. Karena > 10% jenuh, sesi 6 tetap diaudit tetapi dikecualikan dari uji filter.",
+         8.45, 5.75, 3.9, 1.15, 11, DARK, True, PP_ALIGN.CENTER)
 
     # 7 — Pembersihan
-    slide = dasar(prs, "Pembersihan sinyal EC", 7)
+    slide = dasar(prs, "Pembersihan sinyal EC", next(nomor))
     tambah_gambar(slide, "03_ec_bersih.png", .65, 1.45, 8.45, 4.75)
     bullets(slide, [
-        "Hampel 21 sampel per sesi.",
-        "Ambang 3 × 1,4826 × MAD lokal.",
+        "Titik merah = sampel jenuh 3,3 V di sesi 6.",
+        "Hampel 21 sampel per sesi, ambang 3 × 1,4826 × MAD.",
         "Outlier diganti median hanya pada ec_bersih.",
-        "Kolom ec mentah tetap dipertahankan.",
-    ], 9.35, 1.8, 3.2, 3.8, 15)
-    teks(slide, "629 titik adalah hasil aturan statistik, bukan bukti bahwa semuanya pasti salah secara fisik.", 9.4, 5.45, 3.05, .85, 11.5, ORANGE, True, PP_ALIGN.CENTER)
+        "Sesi 6 (oranye) tidak dipakai untuk uji filter agar RMSE tidak bias.",
+    ], 9.35, 1.6, 3.2, 3.9, 13.5)
+    teks(slide, f"{int(audit['outlier_hampel'])} titik Hampel adalah hasil aturan statistik, bukan bukti bahwa semuanya pasti salah secara fisik.",
+         9.4, 5.45, 3.05, .95, 11.5, ORANGE, True, PP_ALIGN.CENTER)
+
+    # FFT
+    slide = dasar(prs, "Spektrum frekuensi (FFT) EC bersih", next(nomor))
+    tambah_gambar(slide, "04_spektrum_fft_ec.png", .65, 1.45, 8.4, 3.73)
+    bullets(slide, [
+        "Energi sinyal EC terkumpul di frekuensi sangat rendah: EC berubah lambat.",
+        "Komponen frekuensi tinggi kecil, sehingga dapat dianggap noise.",
+        "Karena itu cutoff Butterworth yang baik juga rendah (0,01–0,02 Hz).",
+    ], 9.3, 1.6, 3.4, 4.2, 14)
+    teks(slide, "FFT memakai interval median per sesi dan mengasumsikan sampling hampir seragam.",
+         .75, 5.5, 8.2, .6, 12, TEAL, True)
 
     # 8 — Noise dan filter
-    slide = dasar(prs, "Desain pengujian filter", 8)
+    slide = dasar(prs, "Desain pengujian filter", next(nomor))
     kartu_angka(slide, .75, 1.55, 3.65, f"S = {ringkasan['simpangan_baku_s']:.3f}", "simpangan baku ec_bersih")
     kartu_angka(slide, 4.85, 1.55, 3.65, f"σ = {ringkasan['gaussian_std_0_5s']:.3f}", "N1: Gaussian 0,5S", ORANGE)
     kartu_angka(slide, 8.95, 1.55, 3.65, f"±{ringkasan['spike_2_5s']:.3f}", "N2: spike 2,5S pada 5%")
@@ -201,18 +238,47 @@ def buat():
         "Target rancangan: penurunan RMSE minimal 25% pada setiap skenario.",
     ], 1.0, 3.35, 11.2, 2.7, 18)
 
+    # Visual noise
+    slide = dasar(prs, "Seperti apa noise N1, N2, dan N3?", next(nomor))
+    tambah_gambar(slide, "08_data_asli_dan_N1_N2_N3.png", .65, 1.35, 6.6, 6.05)
+    bullets(slide, [
+        "Panel 1: data mentah dan ec_bersih (acuan).",
+        "N1 Gaussian: noise kecil acak di setiap sampel.",
+        "N2 spike: lonjakan besar ±2,5S pada ±5% sampel.",
+        "N3: gabungan keduanya, skenario paling berat.",
+        "Tujuan filter: mengembalikan sinyal bernoise sedekat mungkin ke acuan.",
+    ], 7.6, 1.6, 5.0, 5.0, 15)
+
     # 9 — Parameter
-    slide = dasar(prs, "Pengaruh parameter filter", 9)
+    slide = dasar(prs, "Pengaruh parameter filter", next(nomor))
     tambah_gambar(slide, "05_rmse_parameter_ec.png", .7, 1.45, 8.0, 5.05)
     bullets(slide, [
         "RMSE lebih kecil berarti lebih dekat ke ec_bersih.",
         "Parameter besar lebih halus, tetapi dapat menghilangkan perubahan cepat.",
         "Pemrosesan dilakukan per sesi.",
     ], 9.05, 1.9, 3.35, 3.5, 15.5)
-    teks(slide, "Pemilihan terbaik didasarkan pada RMSE gabungan 5.000 sampel.", 9.05, 5.35, 3.25, .75, 12.5, TEAL, True, PP_ALIGN.CENTER)
+    n_uji = int(ringkasan["jumlah_data_uji"])
+    teks(slide, f"Pemilihan terbaik didasarkan pada RMSE gabungan {n_uji:,} sampel (Sesi {ringkasan['sesi_uji']}).".replace(",", "."),
+         9.05, 5.35, 3.25, .85, 12, TEAL, True, PP_ALIGN.CENTER)
+
+    # Perbandingan keempat filter
+    slide = dasar(prs, "Perbandingan keempat filter", next(nomor))
+    tambah_gambar(slide, "14_perbandingan_empat_filter.png", .55, 1.35, 8.6, 3.9)
+    urutan = ["Moving average", "Median", "Butterworth", "Savitzky-Golay"]
+    alasan = []
+    for nama in ["N1", "N2", "N3"]:
+        bagian = per_metode[per_metode["skenario"] == nama].sort_values("rmse_filter")
+        selisih = 100 * (bagian["rmse_filter"].iloc[1] - bagian["rmse_filter"].iloc[0]) / bagian["rmse_filter"].iloc[0]
+        alasan.append(f"{nama}: {bagian['filter'].iloc[0]} unggul {selisih:.1f}% dari peringkat 2 ({bagian['filter'].iloc[1]}).")
+    bullets(slide, alasan, 9.35, 1.55, 3.35, 3.6, 13)
+    kotak(slide, .7, 5.45, 11.9, 1.45, PALE, True)
+    bullets(slide, [
+        "Median paling tahan spike karena mengambil nilai tengah; lonjakan tidak ikut dirata-rata.",
+        "Untuk noise Gaussian (N1), Moving average, Savitzky–Golay, dan Butterworth sangat dekat (< 5%).",
+    ], .95, 5.6, 11.4, 1.2, 14)
 
     # 10 — Hasil terbaik
-    slide = dasar(prs, "Hasil terbaik tiap skenario", 10)
+    slide = dasar(prs, "Hasil terbaik tiap skenario", next(nomor))
     tambah_gambar(slide, "07_rmse_skenario_ec.png", .65, 1.55, 6.4, 4.7)
     y = 1.65
     for _, row in terbaik.iterrows():
@@ -223,35 +289,53 @@ def buat():
         teks(slide, f"{row['rmse_awal']:.2f} → {row['rmse_filter']:.2f}", 10.55, y + .18, 1.65, .4, 14, DARK, True, PP_ALIGN.RIGHT)
         teks(slide, f"turun {row['penurunan_persen']:.1f}%", 8.25, y + .68, 3.95, .3, 12.5, ORANGE, True)
         y += 1.48
-    teks(slide, "Semua skenario melampaui target 25% pada pengujian ini.", 7.45, 6.18, 4.95, .4, 13, TEAL, True, PP_ALIGN.CENTER)
+    status = "Semua skenario melampaui" if terbaik["target_25_persen"].all() else "Tidak semua skenario mencapai"
+    teks(slide, f"{status} target 25% pada pengujian ini.", 7.45, 6.18, 4.95, .4, 13, TEAL, True, PP_ALIGN.CENTER)
 
-    # 11 — Bentuk sinyal
-    slide = dasar(prs, "Perbandingan sinyal hasil filter", 11)
-    tambah_gambar(slide, "06_perbandingan_sinyal_ec.png", .75, 1.4, 8.15, 5.25)
+    # 11 — Bentuk sinyal (N2: terlihat jelas efek spike)
+    slide = dasar(prs, "Bentuk sinyal hasil keempat filter (N2: spike)", next(nomor))
+    tambah_gambar(slide, "10_empat_filter_N2.png", .6, 1.35, 8.75, 5.4)
     bullets(slide, [
-        "Acuan: ec_bersih sebelum noise buatan.",
-        "N1 dan N3 memilih moving average.",
-        "N2 memilih median karena tahan terhadap spike.",
+        "Hitam: acuan ec_bersih; biru muda: sinyal bernoise.",
+        "Median (merah) membuang spike tanpa ikut “menarik” garis.",
+        "Filter rata-rata/low-pass masih terpengaruh spike sehingga RMSE lebih besar.",
         "Hasil tidak sama dengan EC sebenarnya tanpa acuan independen.",
-    ], 9.2, 1.75, 3.25, 4.25, 15)
+    ], 9.6, 1.6, 3.1, 4.8, 13.5)
 
     # 12 — Kesimpulan
-    slide = dasar(prs, "Kesimpulan dan keterbatasan", 12)
-    kotak(slide, .7, 1.55, 5.9, 4.7, PALE, True)
-    teks(slide, "KESIMPULAN", 1.05, 1.9, 5.2, .4, 13, TEAL, True)
+    slide = dasar(prs, "Kesimpulan dan keterbatasan", next(nomor))
+    kotak(slide, .7, 1.55, 5.9, 5.2, PALE, True)
+    teks(slide, "KESIMPULAN", 1.05, 1.85, 5.2, .4, 13, TEAL, True)
     bullets(slide, [
-        "Implementasi kini berfokus penuh pada EC.",
-        "Ketiga skenario mencapai target penurunan RMSE.",
-        "Median unggul untuk spike; moving average unggul untuk Gaussian dan gabungan pada kandidat ini.",
-    ], 1.0, 2.45, 5.25, 3.1, 16)
-    kotak(slide, 6.95, 1.55, 5.65, 4.7, NAVY, True)
-    teks(slide, "KETERBATASAN", 7.3, 1.9, 4.95, .4, 13, CYAN, True)
+        f"Sesi 6 ({int(audit['sinyal_jenuh'])} sampel jenuh 3,3 V) diaudit tetapi dikecualikan dari uji filter.",
+        f"Pada {n_uji:,} sampel (Sesi {ringkasan['sesi_uji']}), ketiga skenario jauh melampaui target ≥ 25%.".replace(",", "."),
+        f"N1: {pemenang['N1']['filter']}; N2: {pemenang['N2']['filter']}; N3: {pemenang['N3']['filter']}.",
+        "Median paling cocok untuk spike (turun 78,3%); Moving average unggul pada Gaussian dan gabungan.",
+    ], 1.0, 2.35, 5.3, 4.3, 14)
+    kotak(slide, 6.95, 1.55, 5.65, 5.2, NAVY, True)
+    teks(slide, "KETERBATASAN", 7.3, 1.85, 4.95, .4, 13, CYAN, True)
     bullets(slide, [
         "Satuan dan kalibrasi fisik belum diverifikasi.",
         "ec_bersih masih dapat mengandung bias sensor.",
         "Realisasi noise dan data evaluasi masih sama.",
-        "Waktu sesi 6 perlu pemeriksaan log perangkat.",
-    ], 7.25, 2.45, 4.95, 3.2, 15, WHITE)
+        "Sesi 6 (2.775 sampel) belum layak uji filter karena jenuh di 3,3 V.",
+        "Jendela Savitzky–Golay dibatasi panjang sesi terpendek (120 sampel).",
+    ], 7.25, 2.35, 5.1, 4.3, 14, WHITE)
+
+    # Saran
+    slide = dasar(prs, "Saran pengembangan", next(nomor))
+    saran = [
+        ("Perangkat", "Periksa penyebab restart dan sinyal jenuh 3,3 V di sesi 6 (kabel, probe, rentang penguat)."),
+        ("Kalibrasi", "Uji probe dengan larutan standar EC agar satuan fisik bisa diklaim."),
+        ("Validasi", "Ulangi pengujian dengan seed atau rekaman lain untuk mengecek generalisasi."),
+        ("Real-time", "Gunakan median kecil + moving average/low-pass untuk filter di perangkat."),
+    ]
+    for i, (judul, isi) in enumerate(saran):
+        x = .7 + (i % 2) * 6.05
+        y = 1.6 + (i // 2) * 2.55
+        kotak(slide, x, y, 5.8, 2.25, PALE, True)
+        teks(slide, judul, x + .3, y + .25, 5.2, .45, 17, TEAL if i % 2 == 0 else ORANGE, True)
+        teks(slide, isi, x + .3, y + .85, 5.2, 1.2, 14.5, DARK)
 
     # 13 — Penutup
     slide = dasar(prs, "", 0, True)

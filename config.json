@@ -4,12 +4,14 @@
   "seed": 42,
   "hampel_window": 21,
   "hampel_sigma": 3,
-  "max_interpolation_gap": 3,
+  "max_interpolation_gap": 5,
+  "ec_mv_jenuh": 3300,
+  "max_jenuh_persen_sesi": 10.0,
   "noise_gaussian_std_factor": 0.5,
   "spike_persen": 5,
   "spike_factor": 2.5,
-  "moving_average_windows": [5, 9, 15, 21, 31],
-  "median_windows": [3, 5, 7, 11, 15],
-  "butterworth_cutoffs_hz": [0.02, 0.04, 0.06, 0.1, 0.15, 0.2],
-  "savgol_windows": [11, 21, 31, 41, 51]
+  "moving_average_windows": [5, 9, 15, 21, 31, 41, 61],
+  "median_windows": [3, 5, 7, 11, 15, 21, 31, 41, 51],
+  "butterworth_cutoffs_hz": [0.005, 0.01, 0.02, 0.04, 0.06, 0.1, 0.15, 0.2],
+  "savgol_windows": [11, 21, 31, 41, 51, 71, 101]
 }
