@@ -1,15 +1,42 @@
 # Proyek UAS: Audit dan Pemilihan Filter Sinyal EC
 
-Implementasi ini mengikuti **Proposal Workshop Akuisisi Data - Kelompok 4 - Revisi EC**. Sinyal utama seluruh tahap pembersihan, penambahan noise, FFT, pemilihan filter, dan evaluasi RMSE adalah `ec`, bukan `light`.
+Implementasi ini mengikuti **Proposal Workshop Akuisisi Data - Kelompok 4 - Revisi EC**. Sinyal utama seluruh tahap pembersihan, penambahan noise, FFT, pemilihan filter, dan evaluasi RMSE adalah `ec` (`ec`, `ec_adc`, `ec_mv`), bukan `light`.
 
-## Menjalankan program
+## Struktur direktori
 
-```powershell
-python -m pip install -r requirements.txt
-python main.py
+```text
+WorkshopAkuisiData/
+├── README.md          # cara menjalankan, versi Python, library
+├── config.json        # parameter audit, noise, dan filter
+├── requirements.txt   # daftar library Python beserta versinya
+├── laporan.pdf        # laporan akhir proyek
+├── data_mentah/       # data asli, tidak diubah
+├── data_olahan/       # CSV hasil pembersihan dan analisis (13 CSV)
+├── kode/              # skrip utama (main.py)
+├── hasil/             # grafik dan gambar PNG (14 PNG)
+└── dokumen/           # arsip presentasi dan proposal
 ```
 
-Input aktif ditentukan oleh `config.json` dan saat ini memakai `Data sensor baru.csv`. Semua keluaran disimpan di folder `hasil/`.
+## Versi Python dan library
+
+- **Python:** `3.14.4` (kompatibel dengan Python 3.10+)
+- **Library** ([requirements.txt](requirements.txt)):
+  - `matplotlib==3.11.2`
+  - `numpy==2.5.2`
+  - `pandas==3.0.5`
+  - `scipy==1.18.0`
+  - `python-pptx==1.0.2`
+  - `python-docx==1.2.0`
+  - `reportlab==5.1.3`
+
+## Cara menjalankan
+
+```bash
+python -m pip install -r requirements.txt
+python kode/main.py
+```
+
+Input aktif ditentukan oleh `config.json` (`data_mentah/Data sensor baru.csv`). Semua keluaran CSV disimpan di `data_olahan/` dan seluruh grafik PNG disimpan di `hasil/`.
 
 ## Alur analisis EC
 
@@ -37,16 +64,6 @@ Dataset memiliki 5.000 baris, 6 sesi, dan label `calibration_version = data-ec-v
 
 Ketiga skenario melampaui target rancangan penurunan RMSE minimal 25% pada realisasi noise ini.
 
-## Keluaran utama
-
-- `data_hasil_audit.csv`: data asli (semua 6 sesi) beserta sesi, waktu rekonstruksi, status EC, dan `ec_bersih`.
-- `audit_ec.csv` dan `validitas_ec_per_sesi.csv`: ringkasan audit EC keseluruhan dan per sesi (termasuk flag `dipakai_uji_filter`).
-- `log_pembersihan_ec.csv`: jumlah serta alasan penandaan/penggantian.
-- `ringkasan_sesi.csv`, `ringkasan_ec.csv`, `ringkasan_transisi_sesi.csv`, dan `data_transisi_10_sampel.csv`: audit waktu, drift jam, jeda antarsesi, skala EC, dan parameter noise aktual.
-- `hasil_perbandingan_filter_ec.csv` dan `hasil_perbandingan_filter_ec_per_sesi.csv`: RMSE gabungan dan per sesi seluruh kandidat.
-- `filter_terbaik_ec.csv`, `filter_terbaik_per_metode_ec.csv`, dan `sinyal_perbandingan_ec.csv`: pilihan terbaik keseluruhan, terbaik per metode, dan sinyal hasilnya.
-- Empat belas grafik PNG (`01_timeline_sesi.png` s.d. `14_perbandingan_empat_filter.png`) bertema linimasa, validitas EC, pembersihan EC, FFT EC, parameter filter, sinyal hasil filter, RMSE, visualisasi noise N1–N3, empat filter per skenario, transisi antarsesi, durasi jeda, dan ringkasan perbandingan empat filter.
-
 ## Batas interpretasi
 
 - `ec_bersih` adalah acuan internal yang masih mungkin mengandung noise dan bias sensor. RMSE tidak mengukur akurasi terhadap EC air sebenarnya.
@@ -55,5 +72,3 @@ Ketiga skenario melampaui target rancangan penurunan RMSE minimal 25% pada reali
 - Pemilihan dan penilaian filter memakai dataset serta realisasi noise yang sama, sehingga belum membuktikan generalisasi ke rekaman lain.
 - Sesi 6 mengalami pergeseran jam terhadap `uptime_ms` sekitar 290 detik serta 588 sampel jenuh di 3,3 V (21,19%). Rekonstruksi waktu tepi sesi sudah memakai ekstrapolasi linear dari 30 sampel valid terdekat, dan Sesi 6 dikecualikan dari uji filter/RMSE agar evaluasi tidak bias.
 - FFT dan Butterworth memakai interval median tiap sesi; interpretasinya mengasumsikan sampling cukup mendekati seragam.
-
-Teknik yang digunakan merujuk pada materi CSV/JSON, validasi dan pembersihan data, moving average, FFT, dan Butterworth. Praktikum citra/video tidak digunakan karena proyek menganalisis sinyal sensor EC.

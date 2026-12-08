@@ -11,7 +11,7 @@ from scipy.ndimage import median_filter
 from scipy.signal import butter, savgol_filter, sosfiltfilt
 
 
-FOLDER = Path(__file__).resolve().parent
+FOLDER = Path(__file__).resolve().parents[1]
 WAJIB = [
     "id", "device_id", "boot_id", "seq", "uptime_ms", "measured_at",
     "ec", "ec_adc", "ec_mv", "calibration_version",
@@ -126,6 +126,8 @@ def jalankan():
     if kurang:
         raise ValueError("Kolom wajib tidak ditemukan: " + ", ".join(kurang))
 
+    DATA_OLAHAN = FOLDER / cfg.get("folder_data_olahan", "data_olahan")
+    DATA_OLAHAN.mkdir(parents=True, exist_ok=True)
     HASIL = FOLDER / cfg["folder_hasil"]
     HASIL.mkdir(parents=True, exist_ok=True)
     print(f"Sumber data: {file_input.name}")
@@ -411,19 +413,19 @@ def jalankan():
         "calibration_version": ", ".join(versi),
     }])
 
-    df.to_csv(HASIL / "data_hasil_audit.csv", index=False)
-    audit_ec.to_csv(HASIL / "audit_ec.csv", index=False)
-    validitas_sesi.to_csv(HASIL / "validitas_ec_per_sesi.csv", index=False)
-    pd.DataFrame(log).to_csv(HASIL / "log_pembersihan_ec.csv", index=False)
-    pd.DataFrame(sesi_info).to_csv(HASIL / "ringkasan_sesi.csv", index=False)
-    ringkasan_ec.to_csv(HASIL / "ringkasan_ec.csv", index=False)
-    hasil_filter.to_csv(HASIL / "hasil_perbandingan_filter_ec.csv", index=False)
-    hasil_filter_sesi.to_csv(HASIL / "hasil_perbandingan_filter_ec_per_sesi.csv", index=False)
-    terbaik.to_csv(HASIL / "filter_terbaik_ec.csv", index=False)
-    terbaik_per_metode.to_csv(HASIL / "filter_terbaik_per_metode_ec.csv", index=False)
-    hasil_sinyal.to_csv(HASIL / "sinyal_perbandingan_ec.csv", index=False)
-    ringkasan_transisi.to_csv(HASIL / "ringkasan_transisi_sesi.csv", index=False)
-    data_transisi.to_csv(HASIL / "data_transisi_10_sampel.csv", index=False)
+    df.to_csv(DATA_OLAHAN / "data_hasil_audit.csv", index=False)
+    audit_ec.to_csv(DATA_OLAHAN / "audit_ec.csv", index=False)
+    validitas_sesi.to_csv(DATA_OLAHAN / "validitas_ec_per_sesi.csv", index=False)
+    pd.DataFrame(log).to_csv(DATA_OLAHAN / "log_pembersihan_ec.csv", index=False)
+    pd.DataFrame(sesi_info).to_csv(DATA_OLAHAN / "ringkasan_sesi.csv", index=False)
+    ringkasan_ec.to_csv(DATA_OLAHAN / "ringkasan_ec.csv", index=False)
+    hasil_filter.to_csv(DATA_OLAHAN / "hasil_perbandingan_filter_ec.csv", index=False)
+    hasil_filter_sesi.to_csv(DATA_OLAHAN / "hasil_perbandingan_filter_ec_per_sesi.csv", index=False)
+    terbaik.to_csv(DATA_OLAHAN / "filter_terbaik_ec.csv", index=False)
+    terbaik_per_metode.to_csv(DATA_OLAHAN / "filter_terbaik_per_metode_ec.csv", index=False)
+    hasil_sinyal.to_csv(DATA_OLAHAN / "sinyal_perbandingan_ec.csv", index=False)
+    ringkasan_transisi.to_csv(DATA_OLAHAN / "ringkasan_transisi_sesi.csv", index=False)
+    data_transisi.to_csv(DATA_OLAHAN / "data_transisi_10_sampel.csv", index=False)
 
     fig, ax = plt.subplots(figsize=(11, 4))
     for sesi, g in df.groupby("sesi", sort=False):
@@ -620,7 +622,8 @@ def jalankan():
     print(f"\nSkala S: {skala_ec:.6f} | Gaussian: {gaussian_std:.6f} | Spike: {spike_besar:.6f}")
     print("\nFilter terbaik:\n", terbaik.to_string(index=False))
     print("\nTransisi antarsesi:\n", ringkasan_transisi[["transisi", "jeda_detik", "status"]].to_string(index=False))
-    print(f"\nHasil tersimpan di: {HASIL}")
+    print(f"\nData olahan (CSV) tersimpan di: {DATA_OLAHAN}")
+    print(f"Grafik (PNG) tersimpan di: {HASIL}")
     print("Catatan: RMSE mengukur pemulihan terhadap ec_bersih, bukan akurasi fisik EC.")
 
 
