@@ -13,7 +13,7 @@ WorkshopAkuisiData/
 ├── data_mentah/       # data asli, tidak diubah
 ├── data_olahan/       # CSV hasil pembersihan dan analisis (13 CSV)
 ├── kode/              # skrip utama (main.py)
-├── hasil/             # grafik dan gambar PNG (14 PNG)
+├── hasil/             # grafik dan gambar PNG (15 PNG)
 └── dokumen/           # arsip presentasi dan proposal
 ```
 

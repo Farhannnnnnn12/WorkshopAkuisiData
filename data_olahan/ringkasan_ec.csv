@@ -1,2 +1,2 @@
 jumlah_data,jumlah_data_uji,jumlah_sesi,sesi_uji,sesi_dikecualikan,ec_min_bersih,ec_max_bersih,simpangan_baku_s,gaussian_std_0_5s,spike_2_5s,seed,calibration_version
-5000,2225,6,"1, 2, 3, 4, 5",6,67.738,106.049,10.738142925568008,5.369071462784004,26.84535731392002,42,data-ec-v1
+5000,5000,6,"1, 2, 3, 4, 5, 6",,67.738,106.075,11.322325209097539,5.661162604548769,28.30581302274385,42,data-ec-v1

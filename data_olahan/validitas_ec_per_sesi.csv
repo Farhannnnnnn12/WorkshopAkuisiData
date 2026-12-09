@@ -4,4 +4,4 @@ sesi,boot_id,jumlah_total,jumlah_valid,adc_jenuh,outlier_ec,nilai_diisi,persen_v
 3,d232307f40cac84ffbb48ef974a8c509,419,419,0,11,0,100.0,0.0,True
 4,ce6eeb3f0c55f267ba1963b904d7d6bd,729,729,0,15,0,100.0,0.0,True
 5,d9217fc9f9182b6d954e4ac62cef85d1,120,120,0,1,0,100.0,0.0,True
-6,da0dcdcaf854fa2bb4258b52baa4ef7e,2775,2187,588,333,588,78.8108108108108,21.18918918918919,False
+6,da0dcdcaf854fa2bb4258b52baa4ef7e,2775,2775,0,573,0,100.0,0.0,True

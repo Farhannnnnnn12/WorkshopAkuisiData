@@ -2,8 +2,8 @@ langkah,jumlah,alasan
 Waktu kosong/tidak terbaca,95,Tanggal tidak tersedia atau tidak dapat dibaca
 Waktu direkonstruksi,95,Interpolasi linear terhadap uptime; tepi sesi diekstrapolasi dari 30 sampel valid terdekat
 EC kosong/nonfinite,0,Nilai EC kosong atau bukan angka terhingga
-Sinyal EC jenuh,588,ec_adc = 4095 atau ec_mv >= 3300 mV (mentok di referensi ADC)
+Sinyal EC jenuh,0,ec_adc = 4095 (mentok di batas ADC 12-bit)
 EC tidak valid lainnya,0,ec_adc kosong atau di luar 0-4094
-Outlier EC,389,Hampel per sesi; diganti median hanya pada ec_bersih
-EC diinterpolasi,588,Hanya celah internal hingga 5 sampel
-Sesi dikecualikan dari uji filter,2775,Sesi [6]: persentase jenuh > 10%
+Outlier EC,629,Hampel per sesi; diganti median hanya pada ec_bersih
+EC diinterpolasi,0,Hanya celah internal hingga 5 sampel
+Sesi dikecualikan dari uji filter,0,Sesi []: persentase jenuh > 10%

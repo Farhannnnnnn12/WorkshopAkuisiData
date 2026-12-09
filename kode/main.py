@@ -4,6 +4,7 @@ import sys
 
 import matplotlib
 matplotlib.use("Agg")
+from matplotlib.patches import FancyBboxPatch, Polygon
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -16,6 +17,163 @@ WAJIB = [
     "id", "device_id", "boot_id", "seq", "uptime_ms", "measured_at",
     "ec", "ec_adc", "ec_mv", "calibration_version",
 ]
+
+
+def _kotak_blok(ax, x, y, w, h, judul, isi, putus=False):
+    """Gambar satu blok diagram alur bergaya akademik monokrom."""
+    gaya_garis = (0, (4, 3)) if putus else "-"
+    badan = FancyBboxPatch(
+        (x, y), w, h,
+        boxstyle="round,pad=0.02,rounding_size=0.06",
+        facecolor="#F7F7F7" if putus else "white",
+        edgecolor="#111111", linewidth=1.1, linestyle=gaya_garis,
+    )
+    ax.add_patch(badan)
+    tinggi_kepala = 0.34
+    kepala = FancyBboxPatch(
+        (x, y + h - tinggi_kepala), w, tinggi_kepala,
+        boxstyle="round,pad=0.02,rounding_size=0.06",
+        facecolor="#E2E2E2", edgecolor="#111111",
+        linewidth=1.0, linestyle=gaya_garis,
+    )
+    ax.add_patch(kepala)
+    ax.text(
+        x + w / 2, y + h - tinggi_kepala / 2, judul,
+        ha="center", va="center", fontsize=7.3, fontweight="bold",
+        color="#000000", fontfamily="serif",
+    )
+    ax.text(
+        x + w / 2, y + (h - tinggi_kepala) / 2, isi,
+        ha="center", va="center", fontsize=7.3, linespacing=1.35,
+        color="#000000", fontfamily="serif",
+    )
+
+
+def _panah(ax, x1, y1, x2, y2, putus=False):
+    ax.annotate(
+        "", xy=(x2, y2), xytext=(x1, y1),
+        arrowprops={
+            "arrowstyle": "-|>", "color": "#111111",
+            "lw": 1.25, "mutation_scale": 11,
+            "linestyle": "--" if putus else "-",
+        },
+    )
+
+
+def buat_diagram_pipeline(
+    n_total=5000, n_sesi=6, waktu_diisi=95, n_jenuh=0,
+    sesi_uji=None, sesi_dikecualikan=None, n_uji=5000,
+    n_dikecualikan=0, skala_ec=10.0, batas_jenuh_sesi=10.0,
+):
+    """Simpan blok diagram alur pengolahan dan pemilihan filter sinyal EC."""
+    sesi_uji = sesi_uji or list(range(1, n_sesi + 1))
+    sesi_dikecualikan = sesi_dikecualikan or []
+    label_uji = f"Sesi {sesi_uji[0]}-{sesi_uji[-1]}" if len(sesi_uji) > 1 else f"Sesi {sesi_uji[0]}"
+    skala_txt = f"{skala_ec:.3f}".replace(".", ",")
+    n_total_txt = f"{n_total:,}".replace(",", ".")
+    n_uji_txt = f"{n_uji:,}".replace(",", ".")
+
+    fig, ax = plt.subplots(figsize=(11.4, 4.55))
+    ax.set_xlim(0, 11.4)
+    ax.set_ylim(0, 4.55)
+    ax.axis("off")
+
+    ax.text(
+        5.7, 4.35, "Blok Diagram Alur Pengolahan dan Pemilihan Filter Sinyal EC",
+        ha="center", va="center", fontsize=11.5, fontweight="bold",
+        color="#000000", fontfamily="serif",
+    )
+
+    # Baris atas: Tahap 1 Akuisisi & Tahap 2 Validasi/Kejenuhan
+    y1, h1 = 2.78, 1.28
+    ym1 = y1 + h1 / 2
+    _kotak_blok(ax, 0.16, y1, 1.54, h1, "Data Mentah", f"Data sensor baru.csv\n{n_total_txt} baris, 18 kolom\ndata-ec-v1")
+    _panah(ax, 1.72, ym1, 1.94, ym1)
+    _kotak_blok(ax, 1.96, y1, 1.62, h1, "1. Pemisahan Sesi", f"Deteksi ubah boot_id\n{n_sesi} sesi terpisah\n5 jeda 1,3-35,7 mnt")
+    _panah(ax, 3.60, ym1, 3.82, ym1)
+    _kotak_blok(ax, 3.84, y1, 1.70, h1, "2. Waktu & Drift", f"Interpolasi uptime_ms\nEkstrapolasi 30 tepi\n{waktu_diisi} waktu diisi")
+    _panah(ax, 5.56, ym1, 5.78, ym1)
+    _kotak_blok(ax, 5.80, y1, 1.58, h1, "3. Validasi & Jenuh", f"ec_adc = 4095\n(batas ADC 12-bit)\n{n_jenuh} titik jenuh")
+    _panah(ax, 7.40, ym1, 7.62, ym1)
+
+    # Diamond keputusan
+    cx, cy, hw, hh = 8.30, ym1, 0.66, 0.56
+    belah_ketupat = Polygon(
+        [(cx - hw, cy), (cx, cy + hh), (cx + hw, cy), (cx, cy - hh)],
+        closed=True, facecolor="#EFEFEF", edgecolor="#111111", linewidth=1.15,
+    )
+    ax.add_patch(belah_ketupat)
+    ax.text(
+        cx, cy, f"Jenuh Sesi\n> {batas_jenuh_sesi:g}%?",
+        ha="center", va="center", fontsize=7.5, fontweight="bold",
+        color="#000000", fontfamily="serif",
+    )
+
+    # Cabang kanan: Sesi dikecualikan (jika ada)
+    _panah(ax, cx + hw, cy, 9.54, cy, putus=True)
+    if sesi_dikecualikan:
+        s_excl = ", ".join(str(s) for s in sesi_dikecualikan)
+        n_excl_txt = f"{n_dikecualikan:,}".replace(",", ".")
+        ax.text(9.25, cy + 0.16, "Ya", ha="center", va="bottom", fontsize=7.2, color="#000000", fontfamily="serif")
+        _kotak_blok(ax, 9.56, y1, 1.68, h1, f"Sesi {s_excl} Dikecualikan", f"{n_excl_txt} baris\nMasuk audit & grafik\nTidak ikut uji filter", putus=True)
+        _panah(ax, 10.40, y1, 10.40, 1.84, putus=True)
+        ax.text(10.46, 2.32, f"Audit Sesi {s_excl}", ha="left", va="center", fontsize=7.1, color="#000000", fontfamily="serif")
+    else:
+        ax.text(9.25, cy + 0.16, "Ya\n(0 sesi)", ha="center", va="bottom", fontsize=7.2, color="#000000", fontfamily="serif")
+        _kotak_blok(ax, 9.56, y1, 1.68, h1, "Sesi Dikecualikan", "Tidak ada sesi\n0 baris dikecualikan\nSemua sesi layak uji", putus=True)
+
+    # Cabang bawah: Sesi layak uji lanjut ke baris bawah
+    y_jalur = 2.32
+    ax.plot([cx, cx, 1.06], [cy - hh, y_jalur, y_jalur], color="#111111", lw=1.25)
+    _panah(ax, 1.06, y_jalur, 1.06, 1.84)
+    ax.text(4.80, y_jalur + 0.12, f"Tidak: {label_uji}, n = {n_uji_txt} sampel layak uji", ha="center", va="bottom", fontsize=7.5, color="#000000", fontfamily="serif")
+
+    # Baris bawah: Tahap 3 Pemrosesan, Tahap 4 Analisis, Tahap 5 Keluaran
+    y2, h2 = 0.22, 1.60
+    ym2 = y2 + h2 / 2
+    _kotak_blok(ax, 0.16, y2, 1.80, h2, "4. Filter Hampel", f"Jendela 21 per sesi\nAmbang 3x1,4826xMAD\nOutlier -> ec_bersih\nS = {skala_txt} satuan")
+    _panah(ax, 1.98, ym2, 2.20, ym2)
+    _kotak_blok(ax, 2.22, y2, 1.78, h2, "5. Skenario Noise", "seed = 42, berbasis S\nN1: Gaussian 0,5S\nN2: Spike +/-2,5S 5%\nN3: Gabungan N1 + N2")
+    _panah(ax, 4.02, ym2, 4.24, ym2)
+
+    # Blok kelompok 4 filter paralel
+    fx, fw = 4.26, 2.54
+    kotak_f = FancyBboxPatch(
+        (fx, y2), fw, h2,
+        boxstyle="round,pad=0.02,rounding_size=0.06",
+        facecolor="white", edgecolor="#111111", linewidth=1.1,
+    )
+    ax.add_patch(kotak_f)
+    kepala_f = FancyBboxPatch(
+        (fx, y2 + h2 - 0.34), fw, 0.34,
+        boxstyle="round,pad=0.02,rounding_size=0.06",
+        facecolor="#E2E2E2", edgecolor="#111111", linewidth=1.0,
+    )
+    ax.add_patch(kepala_f)
+    ax.text(fx + fw / 2, y2 + h2 - 0.17, "6. Uji 4 Filter per Sesi", ha="center", va="center", fontsize=8.0, fontweight="bold", color="#000000", fontfamily="serif")
+    daftar_filter = [
+        "Moving Average: jendela 5..61",
+        "Median: jendela 3..51",
+        "Butterworth Orde 4: 0,005..0,2 Hz",
+        "Savitzky-Golay Orde 3: 11..101",
+    ]
+    for idx, label_f in enumerate(daftar_filter):
+        fy = y2 + h2 - 0.62 - idx * 0.285
+        sub = FancyBboxPatch(
+            (fx + 0.10, fy), fw - 0.20, 0.22,
+            boxstyle="round,pad=0.01,rounding_size=0.03",
+            facecolor="#F5F5F5", edgecolor="#555555", linewidth=0.75,
+        )
+        ax.add_patch(sub)
+        ax.text(fx + fw / 2, fy + 0.11, label_f, ha="center", va="center", fontsize=7.1, color="#000000", fontfamily="serif")
+
+    _panah(ax, 6.82, ym2, 7.04, ym2)
+    _kotak_blok(ax, 7.06, y2, 1.98, h2, "7. Analisis FFT & RMSE", "Spektrum FFT tiap sesi\nRMSE gabungan & sesi\nPilih RMSE terendah\nTarget turun >= 25%")
+    _panah(ax, 9.06, ym2, 9.28, ym2)
+    _kotak_blok(ax, 9.30, y2, 1.94, h2, "8. Keluaran", "13 CSV data_olahan/\n15 PNG hasil/\nParameter config.json\nLaporan & evaluasi")
+
+    plt.savefig(HASIL / "00_diagram_pipeline.png", dpi=220, bbox_inches="tight", facecolor="white")
+    plt.close()
 
 
 def simpan_grafik(nama):
@@ -183,9 +341,8 @@ def jalankan():
         })
 
 
-    # Jenuh: ADC mentok 4095 ATAU tegangan mentok di referensi ADC (3,3 V).
-    mv_jenuh = float(cfg.get("ec_mv_jenuh", 3300))
-    df["ec_adc_jenuh"] = df["ec_adc"].eq(4095) | (df["ec_mv"] >= mv_jenuh)
+    # Jenuh: hanya dari ec_adc = 4095 (batas ADC 12-bit), tanpa syarat ec_mv.
+    df["ec_adc_jenuh"] = df["ec_adc"].eq(4095)
     df["ec_valid"] = (
         np.isfinite(df["ec"]) & np.isfinite(df["ec_adc"])
         & df["ec_adc"].between(0, 4094) & ~df["ec_adc_jenuh"]
@@ -255,7 +412,7 @@ def jalankan():
         {"langkah": "Waktu kosong/tidak terbaca", "jumlah": int(df["waktu_asli"].isna().sum()), "alasan": "Tanggal tidak tersedia atau tidak dapat dibaca"},
         {"langkah": "Waktu direkonstruksi", "jumlah": int(df["waktu_diisi"].sum()), "alasan": "Interpolasi linear terhadap uptime; tepi sesi diekstrapolasi dari 30 sampel valid terdekat"},
         {"langkah": "EC kosong/nonfinite", "jumlah": int((~np.isfinite(df["ec"])).sum()), "alasan": "Nilai EC kosong atau bukan angka terhingga"},
-        {"langkah": "Sinyal EC jenuh", "jumlah": int(df["ec_adc_jenuh"].sum()), "alasan": f"ec_adc = 4095 atau ec_mv >= {mv_jenuh:g} mV (mentok di referensi ADC)"},
+        {"langkah": "Sinyal EC jenuh", "jumlah": int(df["ec_adc_jenuh"].sum()), "alasan": "ec_adc = 4095 (mentok di batas ADC 12-bit)"},
         {"langkah": "EC tidak valid lainnya", "jumlah": int((~df["ec_valid"] & ~df["ec_adc_jenuh"] & np.isfinite(df["ec"])).sum()), "alasan": "ec_adc kosong atau di luar 0-4094"},
         {"langkah": "Outlier EC", "jumlah": int(df["ec_outlier"].sum()), "alasan": "Hampel per sesi; diganti median hanya pada ec_bersih"},
         {"langkah": "EC diinterpolasi", "jumlah": int(df["ec_diisi"].sum()), "alasan": f"Hanya celah internal hingga {max_gap} sampel"},
@@ -427,6 +584,19 @@ def jalankan():
     ringkasan_transisi.to_csv(DATA_OLAHAN / "ringkasan_transisi_sesi.csv", index=False)
     data_transisi.to_csv(DATA_OLAHAN / "data_transisi_10_sampel.csv", index=False)
 
+    buat_diagram_pipeline(
+        n_total=len(df),
+        n_sesi=int(df["sesi"].nunique()),
+        waktu_diisi=int(df["waktu_diisi"].sum()),
+        n_jenuh=int(df["ec_adc_jenuh"].sum()),
+        sesi_uji=sesi_uji,
+        sesi_dikecualikan=sesi_dikecualikan,
+        n_uji=len(df_uji),
+        n_dikecualikan=int(df["sesi"].isin(sesi_dikecualikan).sum()),
+        skala_ec=skala_ec,
+        batas_jenuh_sesi=batas_jenuh_sesi,
+    )
+
     fig, ax = plt.subplots(figsize=(11, 4))
     for sesi, g in df.groupby("sesi", sort=False):
         ax.plot(g["waktu_rekonstruksi"], np.full(len(g), sesi), ".", markersize=1, label=f"Sesi {sesi}")
@@ -442,8 +612,11 @@ def jalankan():
         for p, ok in zip(validitas_sesi["persen_valid"], validitas_sesi["dipakai_uji_filter"])
     ]
     ax.bar_label(batang, labels=label_bar, padding=3, fontsize=8.5)
-    ax.set(title="Validitas EC per sesi (oranye = jenuh > 10%, dikecualikan dari uji filter)",
-           xlabel="Sesi", ylabel="Data EC valid (%)", ylim=(0, 115))
+    judul_valid = (
+        "Validitas EC per sesi (oranye = jenuh > 10%, dikecualikan dari uji filter)"
+        if sesi_dikecualikan else "Validitas EC per sesi (semua sesi lolos uji filter)"
+    )
+    ax.set(title=judul_valid, xlabel="Sesi", ylabel="Data EC valid (%)", ylim=(0, 115))
     ax.grid(axis="y", alpha=.3)
     simpan_grafik("02_validitas_ec_per_sesi.png")
 
@@ -451,8 +624,9 @@ def jalankan():
     plot_per_sesi(ax, df, df["ec"], "EC mentah", alpha=.5)
     plot_per_sesi(ax, df, df["ec_bersih"], "EC bersih", linewidth=1)
     jenuh = df[df["ec_adc_jenuh"]]
-    ax.scatter(jenuh["waktu_rekonstruksi"], jenuh["ec"], s=3, color="red", zorder=3,
-               label=f"Jenuh {mv_jenuh:g} mV ({len(jenuh)} titik)")
+    if not jenuh.empty:
+        ax.scatter(jenuh["waktu_rekonstruksi"], jenuh["ec"], s=3, color="red", zorder=3,
+                   label=f"Jenuh ec_adc = 4095 ({len(jenuh)} titik)")
     for s_excl in sesi_dikecualikan:
         g_excl = df[df["sesi"] == s_excl]
         ax.axvspan(g_excl["waktu_rekonstruksi"].min(), g_excl["waktu_rekonstruksi"].max(),
@@ -470,7 +644,7 @@ def jalankan():
         ax.axvline(cutoff, linestyle="--", color="black", label=f"Cutoff terpilih {cutoff:g} Hz")
     label_sesi_uji = ", ".join(str(s) for s in sesi_uji)
     ax.set(title=f"Spektrum FFT EC bersih (Sesi {label_sesi_uji} — data uji filter)",
-           xlabel="Frekuensi (Hz)", ylabel="Amplitudo EC")
+           xlabel="Frekuensi (Hz)", ylabel="Amplitudo EC (satuan data)")
     ax.legend(fontsize=8); ax.grid(alpha=.3)
     simpan_grafik("04_spektrum_fft_ec.png")
 
@@ -479,7 +653,7 @@ def jalankan():
         for nama in skenario:
             bagian = hasil_filter[(hasil_filter["filter"] == metode) & (hasil_filter["skenario"] == nama)]
             ax.plot(bagian["parameter"], bagian["rmse_filter"], marker="o", label=nama)
-        ax.set(title=metode, xlabel="Cutoff (Hz)" if metode == "Butterworth" else "Jendela (sampel)", ylabel="RMSE EC")
+        ax.set(title=metode, xlabel="Cutoff (Hz)" if metode == "Butterworth" else "Jendela (sampel)", ylabel="RMSE EC (satuan data)")
         ax.grid(alpha=.3); ax.legend()
     simpan_grafik("05_rmse_parameter_ec.png")
 
@@ -488,7 +662,7 @@ def jalankan():
         plot_per_sesi(ax, df_uji, hasil_sinyal[nama + "_bernoise"], "EC bernoise", alpha=.25)
         plot_per_sesi(ax, df_uji, hasil_sinyal["ec_bersih"], "Acuan EC", alpha=.7)
         plot_per_sesi(ax, df_uji, hasil_sinyal[nama + "_filter_terbaik"], "Filter terbaik", linewidth=1)
-        ax.set(title=f"{nama} (Sesi {label_sesi_uji})", ylabel="EC"); ax.legend(); ax.grid(alpha=.3)
+        ax.set(title=f"{nama} (Sesi {label_sesi_uji})", ylabel="EC (satuan data)"); ax.legend(); ax.grid(alpha=.3)
     axes[-1].set_xlabel("Waktu UTC (ruang kosong = tidak ada sampel)")
     simpan_grafik("06_perbandingan_sinyal_ec.png")
 
@@ -498,7 +672,7 @@ def jalankan():
     ax.bar(posisi + .2, terbaik["rmse_filter"], .4, label="Filter terbaik")
     ax.set_xticks(posisi, terbaik["skenario"])
     ax.set(title=f"RMSE EC terbaik tiap skenario (Sesi {label_sesi_uji}, n={len(df_uji)})",
-           xlabel="Skenario noise", ylabel="RMSE EC")
+           xlabel="Skenario noise", ylabel="RMSE EC (satuan data)")
     ax.legend()
     simpan_grafik("07_rmse_skenario_ec.png")
 
@@ -514,7 +688,7 @@ def jalankan():
         ax.set_title(f"{nama}: data asli dibandingkan dengan data setelah noise")
         ax.legend(); ax.grid(alpha=.3)
     for ax in axes:
-        ax.set_ylabel("EC")
+        ax.set_ylabel("EC (satuan data)")
     axes[-1].set_xlabel("Waktu UTC (ruang kosong = tidak ada sampel)")
     simpan_grafik("08_data_asli_dan_N1_N2_N3.png")
 
@@ -535,7 +709,7 @@ def jalankan():
             plot_per_sesi(ax, df_uji, hasil_sinyal[kolom], "Hasil filter", color=warna_filter[metode], linewidth=1)
             satuan = "Hz" if metode == "Butterworth" else "sampel"
             ax.set_title(f"{metode}: {pilihan['parameter']:g} {satuan} | RMSE {pilihan['rmse_filter']:.3f}")
-            ax.set_ylabel("EC"); ax.grid(alpha=.3); ax.legend(fontsize=7)
+            ax.set_ylabel("EC (satuan data)"); ax.grid(alpha=.3); ax.legend(fontsize=7)
         axes[-1, 0].set_xlabel("Waktu UTC (jeda tidak disambung)")
         axes[-1, 1].set_xlabel("Waktu UTC (jeda tidak disambung)")
         fig.suptitle(f"{nama} (Sesi {label_sesi_uji}): data mentah, noise, acuan, dan empat hasil filter", fontsize=14)
@@ -557,7 +731,7 @@ def jalankan():
             t_kanan = (waktu[kanan.index] - pd.Timestamp(info["waktu_awal_utc"])).dt.total_seconds()
             ax_kiri.plot(t_kiri, kiri["ec_bersih"], "o-", color="tab:blue", label=f"Sesi {info['sesi_sebelum']} (10 sampel terakhir)")
             ax_kanan.plot(t_kanan, kanan["ec_bersih"], "o-", color="tab:orange", label=f"Sesi {info['sesi_sesudah']} (10 sampel pertama)")
-            ax_kiri.set(xlabel="Detik sebelum alat mati", ylabel="EC bersih")
+            ax_kiri.set(xlabel="Detik sebelum alat mati", ylabel="EC bersih (satuan data)")
             ax_kanan.set(xlabel="Detik setelah alat hidup lagi")
             for ax in (ax_kiri, ax_kanan):
                 ax.grid(alpha=.3); ax.legend(fontsize=7, loc="best")
@@ -610,7 +784,7 @@ def jalankan():
     ax.set_xticks(posisi, [f"{n}\n{d}" for n, d in zip(skenario, ["Gaussian", "Spike", "Gaussian + spike"])])
     ax.set_ylim(0, max(awal) * 1.4)
     ax.set(title=f"Perbandingan RMSE terbaik keempat filter — Sesi {label_sesi_uji} (makin rendah makin baik)",
-           ylabel="RMSE terhadap ec_bersih")
+           ylabel="RMSE terhadap ec_bersih (satuan data)")
     ax.legend(ncol=5, fontsize=8, loc="upper center", bbox_to_anchor=(.5, -.14))
     ax.grid(axis="y", alpha=.3)
     simpan_grafik("14_perbandingan_empat_filter.png")

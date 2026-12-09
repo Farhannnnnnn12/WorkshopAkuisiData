@@ -6,7 +6,6 @@
   "hampel_window": 21,
   "hampel_sigma": 3,
   "max_interpolation_gap": 5,
-  "ec_mv_jenuh": 3300,
   "max_jenuh_persen_sesi": 10.0,
   "noise_gaussian_std_factor": 0.5,
   "spike_persen": 5,
